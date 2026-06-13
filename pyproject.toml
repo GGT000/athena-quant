@@ -1,0 +1,15 @@
+[project]
+name = "athena"
+version = "0.1.0"
+description = "Project Athena - research & experiments scaffold"
+readme = "README.md"
+requires-python = ">=3.8"
+
+[tool.poetry]
+name = "athena"
+version = "0.1.0"
+description = "Project Athena - research & experiments scaffold"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"

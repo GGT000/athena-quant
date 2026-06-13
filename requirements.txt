@@ -1,0 +1,4 @@
+# Add project Python dependencies here
+# Example:
+# numpy>=1.25.0
+# pandas>=2.2.0
