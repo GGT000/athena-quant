@@ -265,7 +265,7 @@ These tests encode the layer's honesty guarantees as failing builds, consistent 
 
 1. **Concrete v1 feature set** — which initial indicators/factors ship first (e.g., momentum, volatility, moving averages, cross-sectional ranks) and their exact definitions/versions.
 2. **Feature computation/caching strategy** — how shared features are materialized/cached across strategies for research velocity (a performance concern behind the contract).
-3. **Model artifact storage & retraining cadence** — where trained models are versioned/stored and how often walk-forward retraining runs (coordinated with the Research Engine).
+3. **Model retraining cadence** — how often walk-forward retraining runs (coordinated with the Research Engine, doc 08). *Where* trained models are stored is resolved: a dedicated, versioned **model-artifact store** referenced by ledger run records (doc 09 §8.2); this item covers only the cadence.
 4. **Signal→position conversion** is **owned by the Portfolio Engine's construction methods** and specified in `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md` §4.2/§6 (not an open item of this layer). The strategy layer's responsibility ends at emitting relative intent (§6); this reference records the seam. The *default* construction method is a build-phase choice tracked in doc 05.
 5. **Universe-definition ergonomics** — how a strategy conveniently declares an index-membership-based universe (resolved as-of `K` per doc 02).
 

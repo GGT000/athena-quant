@@ -40,6 +40,10 @@ The following diagram shows the dependency rings and the principal subsystems. A
         │   │ Research      │   │ Experiment     │   │ Analytics              │  │
         │   │ Engine        │   │ Manager        │   │ (performance, reports) │  │
         │   └───────┬───────┘   └────────┬───────┘   └───────────┬────────────┘  │
+        │   ┌───────────────┐   ┌────────────────────────┐                        │
+        │   │ Surveillance  │   │ AI Integration Surface │ (bounded collaborator) │
+        │   │ (live-vs-exp) │   │                        │                        │
+        │   └───────────────┘   └────────────────────────┘                        │
         │           │ orchestrates       │ records               │ analyzes      │
         └───────────┼────────────────────┼───────────────────────┼──────────────┘
                     │                    │                       │
@@ -50,10 +54,11 @@ The following diagram shows the dependency rings and the principal subsystems. A
         │   │ Engine       │─▶│ Engine       │─▶│ Engine       │─▶│ Engine     │  │
         │   └──────┬───────┘  └──────────────┘  └──────────────┘  └─────┬──────┘  │
         │          │                                                    │         │
-        │   ┌──────┴───────┐                              ┌─────────────┴──────┐  │
-        │   │ Backtesting  │  (simulation clock + sim     │ Execution Engine   │  │
-        │   │ Engine       │   broker, reuses core)       │ (mode-aware)       │  │
-        │   └──────────────┘                              └─────────┬──────────┘  │
+        │   ┌──────┴───────┐  ┌──────────────┐            ┌─────────────┴──────┐  │
+        │   │ Backtesting  │  │ Live Runtime │  drivers:  │ Execution Engine   │  │
+        │   │ Engine (sim  │  │ (wall clock, │  sim vs.   │ (mode-aware)       │  │
+        │   │ clock+broker)│  │ paper/live)  │  real time │                    │  │
+        │   └──────────────┘  └──────────────┘            └─────────┬──────────┘  │
         └─────────────────────────────────────────────────────────┼─────────────┘
                     │ port                                          │ port
         ┌───────────┴──────────────┐                  ┌────────────┴─────────────┐
@@ -71,11 +76,11 @@ The following diagram shows the dependency rings and the principal subsystems. A
         ┌──────────────────────────────────────────────────────────────────────┐
         │                 CROSS-CUTTING FOUNDATION (used by all)                 │
         │   Core Infrastructure · Configuration · Logging · Database Layer ·     │
-        │   Monitoring                                                           │
+        │   System-Health Monitoring                                            │
         └──────────────────────────────────────────────────────────────────────┘
 ```
 
-The **cross-cutting foundation** (infrastructure, configuration, logging, database, monitoring) is depended upon by every ring but depends on nothing above it. It provides primitives — not policy — so it never encodes research or trading logic.
+The **cross-cutting foundation** (infrastructure, configuration, logging, database, system-health monitoring) is depended upon by every ring but depends on nothing above it. It provides primitives — not policy — so it never encodes research or trading logic. (Note: *live-vs-expected surveillance* — comparing a deployed strategy's behavior against its validated expectations — is a distinct concern that lives in the Research & Knowledge ring, not the foundation, because it reads knowledge; see §4.5 and §4.19.)
 
 ---
 
@@ -88,7 +93,7 @@ Athena is composed of the following subsystems. Each is defined fully in Section
 2. Configuration
 3. Logging
 4. Database Layer
-5. Monitoring
+5. System-Health Monitoring
 
 **Data access ring**
 6. Data Engine
@@ -110,6 +115,8 @@ Athena is composed of the following subsystems. Each is defined fully in Section
 16. Research Engine
 17. Experiment Manager
 18. Analytics
+19. Live-vs-Expected Surveillance
+20. AI Integration Surface
 
 Each subsystem is described below in terms of three things: its **purpose**, what it **owns** (its exclusive responsibility), and what it must **never** do (the boundary that keeps the architecture clean). The "never" clauses are as important as the responsibilities — they are the enforceable expression of separation of concerns.
 
@@ -137,10 +144,10 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 **Owns.** Storage contracts and the mapping from domain concepts to physical storage; data-versioning references; transactional integrity of persisted artifacts.
 **Never.** Never leaks storage technology into the domain (no subsystem above knows whether something is a file, a time-series DB, or a relational store). Never contains business logic — it persists and retrieves; it does not compute features, signals, or risk.
 
-### 4.5 Monitoring
-**Purpose.** Continuously observe the health and behavior of the running system and of deployed strategies, comparing live behavior against validated expectations and raising alerts on divergence.
-**Owns.** Health checks, live-vs-expected surveillance, alerting, and kill-switch signaling.
-**Never.** Never modifies strategy, portfolio, or execution logic. Never places or cancels orders itself (it can *signal* a halt; the Execution/Risk layers act on it). Never is a dependency of the core domain logic.
+### 4.5 System-Health Monitoring
+**Purpose.** Continuously observe the operational health and liveness of the running platform — are data feeds arriving, is the active pipeline driver ticking, are components responsive, are errors spiking? This is pure operational observability and belongs in the foundation.
+**Owns.** Health checks, liveness/responsiveness monitoring, operational alerting, and kill-switch *signaling* on operational failure.
+**Never.** Never modifies strategy, portfolio, or execution logic. Never places or cancels orders itself (it can *signal* a halt; the Execution/Risk layers act on it). Never is a dependency of the core domain logic. Never reads the knowledge base — *live-vs-expected surveillance* (which does) is a separate subsystem in the Research & Knowledge ring (§4.19), so the foundation's "depends on nothing above" rule is preserved.
 
 ### 4.6 Data Engine
 **Purpose.** Present a single, provider-agnostic, point-in-time interface to all market data, fundamentals, instrument metadata, and corporate actions. It is the port through which the core domain obtains data, regardless of which vendor supplied it.
@@ -203,9 +210,19 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 **Never.** Never alters experiment records after the fact (the ledger is append-only/immutable). Never runs experiments itself (the Research/Backtesting engines run; it records). Never contains domain computation.
 
 ### 4.18 Analytics
-**Purpose.** Compute performance, risk, and attribution analytics over experiment results and live trading, and produce comparable reports across experiments and strategies.
-**Owns.** Performance and risk metric computation, cross-experiment comparison, and reporting outputs.
+**Purpose.** Compute performance, risk, and attribution analytics over experiment results and live trading, and produce comparable reports across experiments and strategies. Fully specified in `11_ANALYTICS_ARCHITECTURE.md`.
+**Owns.** Performance and risk metric computation (including tax-aware and holding-duration-aware total-return metrics, per docs 02/03), cross-experiment comparison, and reporting outputs. Metric definitions are versioned so comparisons remain meaningful as metrics evolve.
 **Never.** Never makes trading or promotion decisions (it informs them). Never mutates the experiment ledger. Never fetches raw market data directly outside the Data Engine.
+
+### 4.19 Live-vs-Expected Surveillance
+**Purpose.** Continuously compare a deployed strategy's *live* behavior against the *validated expectations* recorded for it (doc 07), and surface persistent, meaningful divergence as the decay signal the Research Engine consumes (doc 08 §8). Unlike system-health monitoring (§4.5), this is a *research* concern — it reads the knowledge base — so it lives in the Research & Knowledge ring, not the foundation.
+**Owns.** The comparison of live results against validated expectations; divergence/decay signaling to the Research Engine; surveillance alerting and kill-switch *signaling* on strategy misbehavior.
+**Never.** Modifies strategy/portfolio/execution logic. Places or cancels orders (it signals; risk/execution act). Alters the ledger or knowledge base. Makes the promotion/demotion decision itself (it feeds the Research Engine, which decides).
+
+### 4.20 AI Integration Surface
+**Purpose.** Provide the bounded, interface-mediated, auditable roles through which AI assistants participate in research — proposing hypotheses, scaffolding feature/strategy/model implementations against contracts, analyzing and explaining results, flagging self-deception risks, and querying the knowledge base as memory (fully specified in doc 10).
+**Owns.** The mediated surface for AI participation; provenance tagging of AI-originated hypotheses/annotations/code; routing of AI proposals into the same lifecycle as human ones.
+**Never.** Holds capital authority of any kind — never approves a promotion gate, never places/modifies/cancels orders, never relaxes risk, never resets the kill-switch. Never mutates the ledger (it proposes and annotates only). Never is a dependency of core-domain correctness or safety (it is an amplifier, not a dependency).
 
 ---
 
@@ -246,7 +263,7 @@ Key properties of this flow:
 - **It is strictly one-directional in research mode.** Data never flows backward; downstream stages never reach back to mutate upstream ones. This is what makes the pipeline reproducible and lookahead-free.
 - **Risk sits between intent and action.** No target becomes orders without passing the Risk Engine. This placement is deliberate and non-negotiable.
 - **The tail of the pipeline is knowledge.** Every run terminates in durable, queryable storage. Research compounds because the pipeline always ends by recording.
-- **In backtest mode**, the Backtesting Engine drives this exact pipeline under a simulated clock, feeding historical data in and routing orders to the simulated broker. In **live mode**, the Execution Engine drives it under the wall clock with live data and the real broker. The middle of the pipeline is identical in both.
+- **In backtest mode**, the Backtesting Engine drives this exact pipeline under a simulated clock, feeding historical data in and routing orders to the simulated broker. In **live mode**, the Live Runtime (§4.13) drives it under the wall clock with live data and the real broker, handing risk-approved targets to the Execution Engine. The middle of the pipeline is identical in both.
 
 ---
 
@@ -296,11 +313,13 @@ These rules are the enforceable expression of separation of concerns. Each is st
 
 7. **The Feature Engine consumes data only through the Data Engine.** It never touches providers directly. *Why:* point-in-time and corporate-action correctness live in the Data Engine; bypassing it would reintroduce lookahead and survivorship bugs.
 
-8. **The cross-cutting foundation provides primitives, never policy.** Configuration, Logging, Database, Infrastructure, and Monitoring are depended upon by everyone but contain no research or trading decisions. *Why:* foundation code is shared by all; embedding policy there would couple unrelated subsystems through the basement.
+8. **The cross-cutting foundation provides primitives, never policy.** Configuration, Logging, Database, Infrastructure, and System-Health Monitoring are depended upon by everyone but contain no research or trading decisions. *Why:* foundation code is shared by all; embedding policy there would couple unrelated subsystems through the basement. (Live-vs-expected surveillance, which reads the knowledge base, is deliberately *not* in the foundation — it is a Research & Knowledge subsystem, §4.19 — so the foundation truly depends on nothing above.)
 
 9. **No subsystem depends on another subsystem's internals — only on its published contract.** *Why:* contracts are the stable seams that allow each subsystem to evolve independently and to be tested with fakes.
 
 10. **No subsystem assumes singularity.** Never assume one strategy, one broker, one provider, one exchange, or one portfolio method. *Why:* the platform must absorb years of additions without rewrite; singularity assumptions are the seeds of future rewrites.
+
+11. **The Backtesting Engine and Live Runtime are peers — pipeline drivers, not pipeline logic.** One drives the core over simulated time (deterministic, historical); the other drives the identical core over wall-clock time (paper/live). Neither reimplements the Feature/Strategy/Portfolio/Risk core, and neither places orders itself (the Execution Engine does). *Why:* this symmetry is what makes research/production parity real — the same core is exercised by both drivers, so a strategy cannot behave differently live except through the deliberately-injected edges (data source, clock, broker).
 
 ---
 

@@ -235,7 +235,7 @@ With the execution and broker layer specified, the full pipeline defined across 
 - **Promotion to paper and live** reuses the identical path with different injected adapters/clock — the research/production parity promised by the constitution.
 - **The capital-affecting surface is small, isolated, fail-safe, and gated**, consistent with the platform's priorities.
 
-The remaining design documents concern the **research-orchestration and knowledge subsystems** that sit above this pipeline — notably an **Experiment Manager & Knowledge Base** document and a **Research Engine / lifecycle-orchestration** document — plus cross-cutting **Configuration, Logging, and Monitoring** design. The recommended next document is **`07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`**, which specifies how every run becomes permanent, reproducible, compounding knowledge.
+The subsystems above this pipeline are specified in the completed sibling documents: **`07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`** (the immutable experiment ledger and compounding knowledge base — how every run, including live episodes, becomes permanent and reproducible), **`08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`** (the Research Engine and gated scientific lifecycle), **`09_PLATFORM_SERVICES_ARCHITECTURE.md`** (the cross-cutting foundation — configuration, logging, monitoring, infrastructure, database), and **`10_AI_INTEGRATION_ARCHITECTURE.md`** (the bounded AI research-collaborator surface). Together with docs 02–06 they define Athena end to end.
 
 ---
 

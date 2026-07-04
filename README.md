@@ -23,9 +23,10 @@ The architecture is specified as a numbered, authoritative lineage. Each documen
 | [`08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`](docs/08_RESEARCH_LIFECYCLE_ARCHITECTURE.md) | Research Engine — gated scientific lifecycle |
 | [`09_PLATFORM_SERVICES_ARCHITECTURE.md`](docs/09_PLATFORM_SERVICES_ARCHITECTURE.md) | Cross-cutting foundation (config, logging, monitoring, infra, DB) |
 | [`10_AI_INTEGRATION_ARCHITECTURE.md`](docs/10_AI_INTEGRATION_ARCHITECTURE.md) | Bounded AI research-collaborator surface |
+| [`11_ANALYTICS_ARCHITECTURE.md`](docs/11_ANALYTICS_ARCHITECTURE.md) | Analytics — versioned metrics, tax-aware total return |
 | [`99_ROADMAP.md`](docs/99_ROADMAP.md) | Phase sequence, milestones, and progress |
 
-The architecture design phase is complete (docs `00`–`10`).
+The architecture design phase is complete (docs `00`–`11`).
 
 ## Repository Layout
 
@@ -43,7 +44,7 @@ The architecture design phase is complete (docs `00`–`10`).
 
 ## Status
 
-**Architecture design phase complete.** The full architecture documentation (docs `00`–`10`) is written; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
+**Architecture design phase complete.** The full architecture documentation (docs `00`–`11`) is written; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
 
 ## Setup
 

@@ -210,6 +210,8 @@ Key properties of this overview:
 
 Each component below is defined by *responsibility and contract*, not implementation. Concrete designs are deferred to later documents.
 
+> **This is a *conceptual* grouping, not the exhaustive subsystem catalog.** It names the components most salient to understanding *what Athena is*, and it deliberately folds some foundation concerns together and omits others (e.g., Logging, Core Infrastructure, the Database Layer, and the separation of the Live Runtime from the Backtesting Engine) to keep the constitution readable. The **authoritative, complete subsystem catalog with exact boundaries is `01_SYSTEM_ARCHITECTURE.md` §3–§4**; where the two differ in completeness, doc 01 governs.
+
 1. **Data Provider Abstraction.** Defines provider-agnostic contracts for historical and live market data, fundamentals, instrument metadata, and corporate actions. Guarantees point-in-time access semantics. Reconciles multiple vendors behind one interface and isolates Indian-market specifics (segments, trading calendars, index membership).
 
 2. **Corporate Actions & Instrument Master.** Maintains a canonical, point-in-time instrument universe for NSE/BSE — including delisted instruments to defeat survivorship bias — and a corporate-action history (splits, bonuses, dividends, symbol changes) used to construct adjusted and unadjusted series correctly.

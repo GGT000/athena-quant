@@ -83,11 +83,12 @@ Every run produces a **Run Record** capturing everything required to regenerate 
 
 - **Identity & lineage:** a unique run id; the hypothesis it belongs to (Section 6); the parent sweep/validation it is part of, if any.
 - **Data provenance:** the exact data snapshot reference and the event-time range and as-of knowledge-time bound consumed (docs 02/03), so the identical historical view is reconstructable even after later data corrections.
-- **Code provenance:** the exact versions of the engine, strategy, features, portfolio method, risk rules, and cost/slippage models used (versioned per docs 01/03/04/05).
+- **Code provenance:** the exact versions of the engine, strategy, features, portfolio method, risk rules, and cost/slippage models used (versioned per docs 01/03/04/05). For ML strategies, the reference to the exact trained-model artifact in the model-artifact store (doc 09 §8.2).
 - **Configuration:** the full run configuration — universe, window, rebalance cadence, cost/slippage/fill model versions and parameters, decision/execution conventions.
 - **Seeds:** every injected random seed, so stochastic elements reproduce exactly (doc 03).
 - **Outputs (substrate):** the result substrate produced by the run — positions/cash timeline, orders, fills, risk verdicts/rejections — i.e., the raw material Analytics needs, *not* computed metrics (metric definitions evolve; the substrate is fact).
 - **Environment fingerprint:** enough of the execution environment (dependency versions, platform) to explain any determinism-relevant differences.
+- **Record schema version:** the version of the Run Record schema itself. Every ledger entry carries a schema version so that when the record's structure evolves (fields added in year 3), historical records remain interpretable and comparable — schema evolution never orphans old records or breaks reproducibility of past runs.
 
 ### 4.4 Invariants
 - **Immutable & append-only.** A published record is never edited or deleted. A re-run produces a *new* record; a correction is a *new* record that references what it supersedes. This preserves the audit trail and makes history trustworthy.
@@ -202,7 +203,7 @@ The knowledge layer is only valuable if it is *interrogable*. The Experiment Man
 - **Lineage traversal** — follow the graph: which hypotheses spawned which, which experiments tested a hypothesis, which observations motivated a variant.
 - **Status & portfolio-of-research views** — what is proposed, under validation, validated, deployed, or decayed (in concert with the Research Engine, doc 08).
 
-Division of labor to prevent drift: the Experiment Manager owns *storage, provenance, and retrieval*; **Analytics owns metric computation and reporting** (doc 01); the **Research Engine owns lifecycle status and experimental-design decisions** (doc 08). This layer supplies comparable, reproducible records to both without absorbing their responsibilities.
+Division of labor to prevent drift: the Experiment Manager owns *storage, provenance, and retrieval*; **Analytics owns metric computation and reporting** (doc 11); the **Research Engine owns lifecycle status and experimental-design decisions** (doc 08). This layer supplies comparable, reproducible records to both without absorbing their responsibilities.
 
 ---
 

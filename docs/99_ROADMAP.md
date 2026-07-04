@@ -2,7 +2,7 @@
 
 > **Document ID:** `docs/99_ROADMAP.md`
 > **Status:** Living document (updated as milestones are reached)
-> **Parent documents:** `docs/00_PROJECT_SPEC.md` §12 (philosophical sequencing), and all subsystem design docs (`01`–`06`)
+> **Parent documents:** `docs/00_PROJECT_SPEC.md` §12 (philosophical sequencing), and all subsystem design docs (`01`–`11`)
 
 This is the operational roadmap for Project Athena. It promotes the philosophical phase sequencing from `00_PROJECT_SPEC.md` §12 into the single place where **dated commitments, active milestones, and progress tracking** live.
 
@@ -59,6 +59,7 @@ The architecture documentation lineage (design phase, preceding implementation):
 - [x] `08_RESEARCH_LIFECYCLE_ARCHITECTURE.md` — Research Engine / lifecycle orchestration
 - [x] `09_PLATFORM_SERVICES_ARCHITECTURE.md` — configuration, logging, monitoring, infrastructure, database
 - [x] `10_AI_INTEGRATION_ARCHITECTURE.md` — AI integration surface
+- [x] `11_ANALYTICS_ARCHITECTURE.md` — analytics, metric versioning, tax-aware metrics
 
 **The architecture design phase is complete.** Implementation begins with **Phase 0 — Foundations & Contracts**.
 

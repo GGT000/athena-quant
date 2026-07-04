@@ -14,11 +14,11 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 ## 1. Why This Layer Exists (and Why It Is Only Mechanism)
 
-Docs 02–08 describe the subsystems that *do* Athena's work. Every one of them assumed a set of primitives already existed: something to wire dependencies together, an injectable clock, an event bus, typed errors, validated configuration, structured logging, health monitoring, and persistence behind contracts. This document defines those primitives.
+Docs 02–08 describe the subsystems that *do* Athena's work. Every one of them assumed a set of primitives already existed: something to wire dependencies together, an injectable clock, an event bus, typed errors, validated configuration, structured logging, operational health monitoring, and persistence behind contracts. This document defines those primitives.
 
-The single governing principle for this layer, from `01_SYSTEM_ARCHITECTURE.md` §7: **the cross-cutting foundation provides primitives, never policy.** Configuration, Logging, Monitoring, Core Infrastructure, and the Database Layer are depended upon by everyone but contain **no research or trading decisions**. The reason is structural: foundation code is shared by all subsystems, so if policy (a risk rule, a strategy assumption, a cost model) leaked into the basement, unrelated subsystems would become coupled *through* the foundation — the worst kind of coupling because it is invisible from above. Keeping this layer to pure mechanism is what lets the subsystems above evolve independently.
+The single governing principle for this layer, from `01_SYSTEM_ARCHITECTURE.md` §7: **the cross-cutting foundation provides primitives, never policy.** Configuration, Logging, System-Health Monitoring, Core Infrastructure, and the Database Layer are depended upon by everyone but contain **no research or trading decisions**. The reason is structural: foundation code is shared by all subsystems, so if policy (a risk rule, a strategy assumption, a cost model) leaked into the basement, unrelated subsystems would become coupled *through* the foundation — the worst kind of coupling because it is invisible from above. Keeping this layer to pure mechanism is what lets the subsystems above evolve independently.
 
-A second principle: **dependencies point inward and this layer is the innermost.** The foundation depends on nothing above it. This is what makes it safe for everything to depend on it without creating cycles.
+A second principle: **dependencies point inward and this layer is the innermost.** The foundation depends on nothing above it. This is what makes it safe for everything to depend on it without creating cycles. It is precisely to preserve this that Monitoring is **split**: only *system-health* monitoring (pure operational observability) belongs here; *live-vs-expected surveillance* — which must read the knowledge base to compare against validated expectations — is a Research & Knowledge subsystem (doc 01 §4.19), not a foundation one. Putting surveillance here would have created an upward dependency from the basement; the split removes it.
 
 ---
 
@@ -35,10 +35,11 @@ A second principle: **dependencies point inward and this layer is the innermost.
                                     ▼
    ┌──────────────────────────────────────────────────────────────────┐
    │  CROSS-CUTTING FOUNDATION (this document)                          │
-   │   Core Infrastructure · Configuration · Logging · Monitoring ·     │
-   │   Database Layer                                                   │
+   │   Core Infrastructure · Configuration · Logging ·                  │
+   │   System-Health Monitoring · Database Layer                        │
    │                                                                    │
-   │   provides PRIMITIVES only — no research or trading policy         │
+   │   provides PRIMITIVES only — no research or trading policy          │
+   │   (live-vs-expected surveillance is NOT here — see doc 01 §4.19)    │
    └────────────────────────────────────────────────────────────────  ┘
 ```
 
@@ -55,10 +56,10 @@ A second principle: **dependencies point inward and this layer is the innermost.
 | **Core Infrastructure** | Composition root / DI wiring; the clock abstraction; the event-bus contract; identifiers; shared value types; the error taxonomy. | Contain research/trading/vendor logic; read configuration files itself; depend on anything above. |
 | **Configuration** | Single validated source of run parameters and secure secret references; typed config handed to the composition root. | Hold plaintext secrets; make runtime decisions; be fetched ad hoc by deep code. |
 | **Logging** | Structured, leveled, correlated logging as a uniform capability. | Make control-flow decisions; be a data channel between modules; swallow errors. |
-| **Monitoring** | Health checks; live-vs-expected surveillance; alerting; kill-switch *signaling*. | Modify strategy/portfolio/execution logic; place/cancel orders; be a dependency of the core domain. |
+| **System-Health Monitoring** | Operational health/liveness checks; operational alerting; kill-switch *signaling* on operational failure. | Read the knowledge base or compare against validated expectations (that is surveillance, doc 01 §4.19); modify strategy/portfolio/execution logic; place/cancel orders; be a dependency of the core domain. |
 | **Database Layer** | Persistence behind storage contracts for the distinct stores; data-version references; integrity. | Leak storage technology upward; contain business logic; mutate published historical facts in place. |
 
-These five are the concrete membership of the "cross-cutting foundation" named in doc 01. Each is pure mechanism.
+These five are the concrete membership of the "cross-cutting foundation" named in doc 01. Each is pure mechanism. (Live-vs-expected *surveillance* — the sibling of system-health monitoring — is intentionally *not* one of them; it lives in the Research & Knowledge ring because it reads the knowledge base, doc 01 §4.19.)
 
 ---
 
@@ -141,25 +142,26 @@ Provide structured, contextual, leveled logging as a uniform capability across a
 
 ---
 
-## 7. Monitoring
+## 7. System-Health Monitoring
 
 ### 7.1 Purpose
-Continuously observe the health and behavior of the running system and of deployed strategies, comparing live behavior against validated expectations and raising alerts on divergence. Monitoring is the platform's early-warning system for both operational failure and strategy decay.
+Continuously observe the **operational health and liveness** of the running platform and raise operational alerts. This is pure operational observability — the platform's early-warning system for *technical* failure, distinct from *strategy* decay.
 
-### 7.2 Two kinds of watching
-- **System health.** Liveness and correctness of the running platform — are data feeds arriving (respecting the Bhavcopy lag and live-feed characteristics of doc 02), is the Live Runtime ticking, are components responsive, are errors spiking? This is operational observability.
-- **Live-vs-expected surveillance.** Comparison of a deployed strategy's live behavior against the validated expectations recorded for it (doc 07). Persistent, meaningful divergence is the signal the Research Engine consumes to detect **decay** (doc 08 §8).
+### 7.2 What it watches (operational only)
+- Are data feeds arriving (respecting the Bhavcopy lag and live-feed characteristics of doc 02)?
+- Is the active pipeline driver (Backtesting Engine or Live Runtime) ticking?
+- Are components responsive; are error rates spiking; is the process healthy?
+
+Note what is **not** here: comparing a deployed strategy's live behavior against its *validated expectations* is **live-vs-expected surveillance**, a separate subsystem in the Research & Knowledge ring (doc 01 §4.19), because it must read the knowledge base. Keeping that concern out of the foundation is what preserves the "depends on nothing above" rule (§1). System-health monitoring and surveillance are siblings that share the *signal-only* discipline below but sit in different rings.
 
 ### 7.3 Monitoring signals; it does not act on capital
-Consistent with doc 01 §4.5 and the constitution's "fail safe," Monitoring can **signal** the kill-switch and raise alerts, but it **never places or cancels orders itself**. The Risk Engine owns the kill-switch and its trip/reset semantics (doc 05 §5.5); the Execution Engine obeys the halt (doc 06 §11). Monitoring's power is to *observe and warn*, and to *trip the signal* — the acting is done by the risk/execution path. This separation ensures the component that watches is not also the component that trades.
+Consistent with the constitution's "fail safe," system-health monitoring can **signal** the kill-switch and raise alerts on operational failure, but it **never places or cancels orders itself**. The Risk Engine owns the kill-switch and its trip/reset semantics (doc 05 §5.5); the Execution Engine obeys the halt (doc 06 §11). Its power is to *observe and warn*, and to *trip the signal* — the acting is done by the risk/execution path. This separation ensures the component that watches is not also the component that trades. (The same signal-only discipline applies to surveillance in doc 01 §4.19.)
 
-### 7.4 Relationship to the research loop
-Monitoring is the permanent final stage of the research lifecycle (doc 08): it never stops for a deployed strategy, and it closes the loop by feeding live observations back toward the knowledge base and the Research Engine's decay detection. It is thus both an operational service (here) and a participant in the research workflow (doc 08).
-
-### 7.5 What it must never do
+### 7.4 What it must never do
+- Read the knowledge base or compare against validated expectations (that is surveillance, doc 01 §4.19).
 - Modify strategy, portfolio, or execution logic.
 - Place or cancel orders (it signals; risk/execution act).
-- Be a dependency of the core domain logic (the core must run without it; Monitoring observes from outside).
+- Be a dependency of the core domain logic (the core must run without it; it observes from outside).
 
 ---
 
@@ -174,6 +176,7 @@ The platform has several stores with genuinely different access patterns, each b
 - **Market-data store** — the four-artifact, bitemporal, append-only time-series (Raw OHLCV, Corporate Actions, Adjustment Factors, derived Adjusted OHLCV) of doc 02, optimized for broad-universe / long-history reads.
 - **Experiment ledger** — the immutable, append-only run records with full provenance (doc 07).
 - **Knowledge base** — the curated, queryable, relationship-rich store of hypotheses, results, observations, and failures (doc 07).
+- **Model-artifact store** — versioned trained ML model binaries/artifacts (doc 04 §7). These do not fit the time-series, ledger, or knowledge-base access patterns, so they are a distinct store: content-addressed/versioned artifacts, **referenced by** (not embedded in) the experiment ledger's run records, so that a run reproducibly names the exact trained model it used (doc 07 §5) without bloating the ledger. This is the single home for trained-model storage; docs 04 (§12) and 08 reference it rather than redefining it.
 
 Each may use different physical technology chosen against its access pattern (doc 00 tech-stack rationale), but **all sit behind storage interfaces** so the choice is swappable and invisible above.
 

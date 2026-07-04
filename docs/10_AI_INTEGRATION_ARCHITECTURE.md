@@ -184,7 +184,7 @@ These encode the layer's defining invariants — interface-mediation, no capital
 
 ## 10. How This Completes the Architecture
 
-With the AI integration surface specified, the architecture documentation is **complete**. The core component the constitution named last — the one that most distinguishes Athena from any conventional trading or research tool — is now defined with the same rigor as the rest, and, crucially, *without weakening any guarantee below it*. AI is woven in as an amplifier of research velocity and honesty, bounded by the very interfaces, reproducibility, gating, and immutability that the earlier documents established.
+With the AI integration surface specified, the architecture's *core-component* documentation is essentially complete. The component the constitution named last — the one that most distinguishes Athena from any conventional trading or research tool — is now defined with the same rigor as the rest, and, crucially, *without weakening any guarantee below it*. AI is woven in as an amplifier of research velocity and honesty, bounded by the very interfaces, reproducibility, gating, and immutability that the earlier documents established. (One further subsystem doc, `11_ANALYTICS_ARCHITECTURE.md`, specifies Analytics — metric computation over the immutable ledger substrate — so that every subsystem in `01` §3 has a home document.)
 
 The full design lineage:
 
@@ -200,6 +200,7 @@ The full design lineage:
    08  Research Lifecycle (gated scientific method; honesty enforced)
    09  Platform Services (foundation: parity, determinism, reproducibility)
    10  AI Integration (bounded collaborator; amplifies without authority)
+   11  Analytics (versioned metrics over immutable substrate)
 ```
 
 Together these realize the constitution's vision: a research operating system for the Indian markets that treats strategies as hypotheses, makes the honest path the default, compounds knowledge permanently, commits capital only through gated human-approved promotion, and uses AI to multiply a single researcher's reach — architected to grow over many years without redesign.
