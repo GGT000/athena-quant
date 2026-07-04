@@ -244,7 +244,7 @@ Each component below is defined by *responsibility and contract*, not implementa
 
 ## 12. Long-Term Roadmap
 
-This is a *philosophical* roadmap — sequencing of capability, not dated commitments. Detailed milestones live in `roadmap.md` and phase design documents.
+This is a *philosophical* roadmap — sequencing of capability, not dated commitments. Detailed milestones, status tracking, and any dated commitments live in `99_ROADMAP.md` and phase design documents; this section owns the *ordering and its rationale*, and prevails over the roadmap on questions of sequencing and intent.
 
 - **Phase 0 — Foundations & Contracts.** Establish the layered architecture, the core interfaces (data provider, broker, strategy, risk, storage), dependency-injection conventions, configuration, and the experiment-ledger skeleton. Nothing trades; everything that follows depends on these seams being right.
 - **Phase 1 — Reproducible Research Core.** Build the data access layer (Indian equities/ETFs/indices), the instrument master and corporate-action handling, the feature engine, and a deterministic backtesting engine with realistic Indian-market cost modeling. Deliver honest single-strategy backtests with full reproducibility.

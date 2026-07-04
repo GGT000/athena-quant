@@ -1,24 +1,53 @@
-# Athena
+# Project Athena
 
-Project Athena - research & experiments scaffold.
+**Athena is an AI-assisted quantitative research operating system for the Indian financial markets.**
 
-## Layout
+It is **not** a trading bot. Athena is the machinery *around* trading — the system a single quantitative researcher uses to **discover, validate, compare, optimize, and (eventually) deploy** systematic strategies on NSE equities, ETFs, and indices, with futures and options planned for later phases. It optimizes for **research velocity and honesty**, not execution latency: every strategy is treated as a scientific hypothesis, every experiment is reproducible, and knowledge compounds permanently.
 
-- docs/: Project documents and architecture
-- src/: Main source code
-- tests/: Unit and integration tests
-- research/: Notes and papers
-- experiments/: Experiment code and results
-- data/: raw, processed, external datasets
-- notebooks/: Jupyter notebooks
-- scripts/: utility scripts
-- config/: configuration files
+> **Start here → [`docs/00_PROJECT_SPEC.md`](docs/00_PROJECT_SPEC.md)** — the constitutional document that defines what Athena is, why it exists, and the principles that govern every design decision.
+
+## Documentation
+
+The architecture is specified as a numbered, authoritative lineage. Each document derives from and must remain consistent with the ones above it.
+
+| Doc | Scope |
+|-----|-------|
+| [`00_PROJECT_SPEC.md`](docs/00_PROJECT_SPEC.md) | Constitution — vision, principles, research philosophy |
+| [`01_SYSTEM_ARCHITECTURE.md`](docs/01_SYSTEM_ARCHITECTURE.md) | System blueprint — subsystems, dependency rules, flows |
+| [`02_DATA_ARCHITECTURE.md`](docs/02_DATA_ARCHITECTURE.md) | Data layer — point-in-time, survivorship-free, corporate actions |
+| [`03_BACKTESTING_ARCHITECTURE.md`](docs/03_BACKTESTING_ARCHITECTURE.md) | Backtesting & simulation — no-lookahead, deterministic, reproducible |
+| [`04_STRATEGY_AND_FEATURE_ARCHITECTURE.md`](docs/04_STRATEGY_AND_FEATURE_ARCHITECTURE.md) | Feature & strategy contracts, ML integration |
+| [`05_PORTFOLIO_AND_RISK_ARCHITECTURE.md`](docs/05_PORTFOLIO_AND_RISK_ARCHITECTURE.md) | Portfolio construction & independent risk gate |
+| [`06_EXECUTION_AND_BROKER_ARCHITECTURE.md`](docs/06_EXECUTION_AND_BROKER_ARCHITECTURE.md) | Execution & broker-agnostic routing |
+| [`99_ROADMAP.md`](docs/99_ROADMAP.md) | Phase sequence, milestones, and progress |
+
+Planned next: `07` experiment & knowledge base, `08` research lifecycle, `09` platform services, `10` AI integration.
+
+## Repository Layout
+
+| Path | Purpose |
+|------|---------|
+| `docs/` | Authoritative design documents (above) |
+| `src/` | Source code — internal structure established in Phase 0 (see `01` §9) |
+| `tests/` | Unit, contract, and integration tests |
+| `research/` | Exploratory research notes and references |
+| `notebooks/` | Interactive exploration (never the home of production logic) |
+| `experiments/` | Recorded experiment outputs/artifacts |
+| `data/` | Market data by reference (`raw`/`processed`/`external` are git-ignored) |
+| `scripts/` | Operational tooling |
+| `config/` | Explicit, version-controlled run parameters (secrets never committed) |
+
+## Status
+
+**Design phase.** The architecture documentation (docs `00`–`06`) is complete; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
 
 ## Setup
 
 Create a virtual environment and install dependencies:
 
-powershell -Command "python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt"
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
+```
 
 ## License
 

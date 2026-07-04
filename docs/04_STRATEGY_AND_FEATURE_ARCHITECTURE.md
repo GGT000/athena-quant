@@ -32,7 +32,7 @@ The central discipline: **a strategy expresses *intent*, never *action*.** It sa
 This layer occupies the two stages between data and portfolio construction:
 
 ```
-   Data Engine (doc 02, point-in-time)          Backtesting Engine (doc 03) / live loop
+   Data Engine (doc 02, point-in-time)   Backtesting Engine (doc 03) / Live Runtime (doc 01 §4.13)
         │  as-of knowledge time K                     drives the pipeline per step
         ▼
    ┌───────────────────────────────────────────────────────────────────┐
@@ -68,7 +68,7 @@ Two properties inherited from the layers below, for free:
 | **Strategy (contract)** | Define what a strategy is: consumes features/data + clock, emits signals or target positions. | Place orders; size against total capital; know other strategies or the broker. |
 | **Model (contract)** | Define how an ML/statistical model plugs in as a strategy input or a strategy itself, with train/predict separated in time. | Train on data from after the prediction's knowledge time. |
 
-The **Feature Engine and Strategy Engine are the only components here that the backtester/live loop drives.** Individual features and strategies are pluggable implementations of contracts — this is the extensibility axis that lets the researcher (or an AI assistant) add ideas without touching the core.
+The **Feature Engine and Strategy Engine are the only components here that the pipeline driver (Backtesting Engine in research, Live Runtime in paper/live) drives.** Individual features and strategies are pluggable implementations of contracts — this is the extensibility axis that lets the researcher (or an AI assistant) add ideas without touching the core.
 
 ---
 
@@ -178,7 +178,7 @@ Model training is orchestrated as part of the research lifecycle (Research Engin
 
 ## 8. Data Flow Through the Feature & Strategy Layer
 
-Per step, driven by the backtester or live loop:
+Per step, driven by the Backtesting Engine (research) or Live Runtime (paper/live):
 
 ```
   Clock at K  (injected)
@@ -266,7 +266,7 @@ These tests encode the layer's honesty guarantees as failing builds, consistent 
 1. **Concrete v1 feature set** — which initial indicators/factors ship first (e.g., momentum, volatility, moving averages, cross-sectional ranks) and their exact definitions/versions.
 2. **Feature computation/caching strategy** — how shared features are materialized/cached across strategies for research velocity (a performance concern behind the contract).
 3. **Model artifact storage & retraining cadence** — where trained models are versioned/stored and how often walk-forward retraining runs (coordinated with the Research Engine).
-4. **Signal→position default conversion** conventions used by the Portfolio Engine (belongs to the portfolio design doc, noted here for the seam).
+4. **Signal→position conversion** is **owned by the Portfolio Engine's construction methods** and specified in `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md` §4.2/§6 (not an open item of this layer). The strategy layer's responsibility ends at emitting relative intent (§6); this reference records the seam. The *default* construction method is a build-phase choice tracked in doc 05.
 5. **Universe-definition ergonomics** — how a strategy conveniently declares an index-membership-based universe (resolved as-of `K` per doc 02).
 
 ---

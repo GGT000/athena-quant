@@ -100,15 +100,16 @@ Athena is composed of the following subsystems. Each is defined fully in Section
 10. Portfolio Engine
 11. Risk Engine
 12. Backtesting Engine
-13. Execution Engine
+13. Live Runtime (Live Engine)
+14. Execution Engine
 
 **Execution ring**
-14. Broker Layer
+15. Broker Layer
 
 **Research & knowledge ring**
-15. Research Engine
-16. Experiment Manager
-17. Analytics
+16. Research Engine
+17. Experiment Manager
+18. Analytics
 
 Each subsystem is described below in terms of three things: its **purpose**, what it **owns** (its exclusive responsibility), and what it must **never** do (the boundary that keeps the architecture clean). The "never" clauses are as important as the responsibilities — they are the enforceable expression of separation of concerns.
 
@@ -176,27 +177,32 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 **Owns.** The simulation clock and event sequencing; realistic fill/cost simulation via the simulated broker adapter; the invariants that matter most — no lookahead, no survivorship leakage, cash/position conservation, correct corporate-action handling.
 **Never.** Never contains strategy or portfolio logic of its own (it *drives* the real core; it does not reimplement it). Never reaches the live broker. Never relies on wall-clock time or nondeterministic ordering.
 
-### 4.13 Execution Engine
+### 4.13 Live Runtime (Live Engine)
+**Purpose.** Drive the core pipeline in paper and live modes — the production counterpart of the Backtesting Engine. Where the Backtesting Engine advances a *simulated* clock over history, the Live Runtime advances *real* (wall-clock) time, dispatches events as live data arrives, invokes the Feature → Strategy → Portfolio → Risk pipeline on the configured rebalance/invocation cadence, and hands approved targets to the Execution Engine. It is the missing mirror of the Backtesting Engine: both are *pipeline drivers*, one over simulated time and one over real time, driving the identical core.
+**Owns.** The live event loop and wall-clock ticking; scheduling of strategy invocation/rebalance in production; dispatch of live market-data events into the pipeline; the run lifecycle in paper/live mode.
+**Never.** Never contains strategy, portfolio, or risk logic (it *drives* the same core the Backtesting Engine drives; it never reimplements it). Never places orders itself (it invokes the pipeline and passes approved targets to the Execution Engine, which sequences order lifecycle). Never bypasses the Risk Engine. Never runs backtests (the Backtesting Engine owns simulated time).
+
+### 4.14 Execution Engine
 **Purpose.** Translate a risk-approved target portfolio into concrete orders and manage their lifecycle, in a mode-aware way (backtest → simulated broker; paper → paper broker; live → real broker). It is the bridge from intent to action.
 **Owns.** Order generation from approved targets, order lifecycle management (placement, modification, cancellation, fills), and reconciliation of intended vs. actual positions — all expressed against the Broker Layer's abstract contract.
 **Never.** **Never knows strategy logic** — it acts on approved targets and has no idea why a target was chosen. Never computes features, signals, or risk. Never talks to a specific broker's API directly (only through the Broker Layer). Never executes a target that has not passed the Risk Engine.
 
-### 4.14 Broker Layer
+### 4.15 Broker Layer
 **Purpose.** Provide a broker-agnostic contract for order routing and account/position state, with interchangeable adapters (Upstox first; a simulated broker mirroring the same contract for backtest/paper; future brokers later).
 **Owns.** All broker-specific knowledge: authentication, order semantics, account/position retrieval, error translation into Athena's taxonomy.
 **Never.** Never is referenced directly by the core domain except through the Execution Engine. Never makes trading decisions. Never assumes a single broker exists. Vendor quirks stop here.
 
-### 4.15 Research Engine
+### 4.16 Research Engine
 **Purpose.** Orchestrate the scientific research lifecycle (idea → hypothesis → features → historical validation → walk-forward → paper → small capital → production → monitoring → knowledge base), enforcing that each gated transition meets its criteria.
 **Owns.** The research lifecycle state machine; orchestration of validation runs (historical, walk-forward, out-of-sample, multiple-testing accounting); the promotion gates.
 **Never.** Never reimplements feature/strategy/portfolio/risk logic (it orchestrates them). Never places live orders directly — it promotes strategies through gates; Execution acts. Never bypasses the Risk Engine or the Experiment Manager.
 
-### 4.16 Experiment Manager
+### 4.17 Experiment Manager
 **Purpose.** Record every experiment — backtest, validation run, parameter sweep — with its full reproducible context (data version, code version, configuration, seeds, results) so that nothing is ever un-reproducible or forgotten, and feed durable findings into the knowledge base.
 **Owns.** The experiment ledger and its immutable records; the linkage of each result to the exact inputs that produced it; the queryable knowledge base of hypotheses, results, observations, failures, and deployed strategies.
 **Never.** Never alters experiment records after the fact (the ledger is append-only/immutable). Never runs experiments itself (the Research/Backtesting engines run; it records). Never contains domain computation.
 
-### 4.17 Analytics
+### 4.18 Analytics
 **Purpose.** Compute performance, risk, and attribution analytics over experiment results and live trading, and produce comparable reports across experiments and strategies.
 **Owns.** Performance and risk metric computation, cross-experiment comparison, and reporting outputs.
 **Never.** Never makes trading or promotion decisions (it informs them). Never mutates the experiment ledger. Never fetches raw market data directly outside the Data Engine.
@@ -313,19 +319,19 @@ Interfaces are the load-bearing elements of this architecture. They are designed
 
 ## 9. Folder Ownership
 
-The repository structure mirrors the architecture so the layout itself communicates the design. The existing scaffold (`docs/`, `src/`, `tests/`, `research/`, `experiments/`, `data/`, `notebooks/`, `scripts/`, `config/`) reflects this intent. Conceptual ownership (concrete sub-structure is fixed in phase documents):
+The repository structure mirrors the architecture so the layout itself communicates the design. The repository currently holds a top-level scaffold (`docs/`, `src/`, `tests/`, `research/`, `experiments/`, `data/`, `notebooks/`, `scripts/`, `config/`); the *internal* `src/` decomposition described below is **established in Phase 0** (Foundations & Contracts) and is intentionally not pre-created during the documentation phase, because the exact package boundaries are themselves a Phase 0 design decision. Conceptual ownership (concrete sub-structure is fixed in phase documents):
 
 - **`docs/`** — Owned by documentation. Holds the numbered, authoritative design lineage rooted in `00_PROJECT_SPEC.md` and this document. No code.
-- **`src/`** — Owned by the subsystems. Organized by architectural concern (foundation, data access, core domain, execution, research/knowledge), so each directory maps to a ring/subsystem in this document. Contracts are placed in clearly discoverable locations so humans and AI can find the shape to implement against.
+- **`src/`** — Owned by the subsystems. **To be organized in Phase 0** by architectural concern (foundation, data access, core domain, execution, research/knowledge), so each directory maps to a ring/subsystem in this document. Contracts will be placed in clearly discoverable locations so humans and AI can find the shape to implement against.
 - **`tests/`** — Owned by the testing strategy. Unit tests per subsystem, contract tests per port, and integration tests for the end-to-end pipeline against fixtures.
 - **`research/`** — Owned by exploratory research notes and references; not production code.
 - **`notebooks/`** — Owned by interactive exploration. Notebooks are for exploration only; promoted logic graduates into tested `src/` modules and never remains the home of production logic.
 - **`experiments/`** — Owned by the Experiment Manager's outputs/artifacts; recorded results separated from reusable source.
-- **`data/`** — Owned by the Database/Data layers by reference. Raw, processed, and external data segregated, versioned by reference, never mixed into source.
+- **`data/`** — Owned by the Database/Data layers by reference. Raw, processed, and external data segregated (under `data/raw`, `data/processed`, `data/external`, which are git-ignored), versioned by reference, never mixed into source.
 - **`scripts/`** — Owned by operational tooling runnable by a single maintainer.
 - **`config/`** — Owned by Configuration. Explicit, version-controlled run parameters; secrets handled securely and never committed.
 
-The structure is stable and growth is additive: new strategies, adapters, and indicators are added as new implementations within the existing tree, not by reshaping it.
+The top-level structure is stable and growth is additive: new strategies, adapters, and indicators are added as new implementations within the established tree, not by reshaping it.
 
 ---
 
@@ -333,7 +339,7 @@ The structure is stable and growth is additive: new strategies, adapters, and in
 
 Subsystems communicate through exactly three sanctioned channels, and no others:
 
-1. **Directed contract calls along the data pipeline (Section 5).** The dominant mode: an inner subsystem is invoked through its contract, returns a result, and the composition root or driving engine (Backtesting or Execution) sequences the stages. Used for the deterministic core pipeline.
+1. **Directed contract calls along the data pipeline (Section 5).** The dominant mode: an inner subsystem is invoked through its contract, returns a result, and the composition root or driving engine (the Backtesting Engine in research; the Live Runtime in paper/live) sequences the stages. Used for the deterministic core pipeline.
 2. **The event bus (Section 6).** Used where reactive, decoupled consumers must respond to occurrences without the producer knowing about them. The bus contract is owned by Core Infrastructure.
 3. **Injected dependencies (composition root).** Subsystems never construct their collaborators; the composition root wires concrete adapters into ports at startup. This is how mode-awareness (backtest vs. paper vs. live) is achieved without any subsystem branching on mode.
 
@@ -445,9 +451,12 @@ Architecturally important points:
 
 ## 15. Live Trading Workflow
 
-Live trading reuses the *identical* core pipeline as research; only the injected source and sink differ. This is the architectural payoff of dependency injection and the ports/adapters model.
+Live trading reuses the *identical* core pipeline as research; only the injected source and sink differ. This is the architectural payoff of dependency injection and the ports/adapters model. The **Live Runtime (§4.13)** is the driver here — the production mirror of the Backtesting Engine — advancing wall-clock time, dispatching live-data events, and invoking the pipeline on the configured rebalance cadence.
 
 ```
+  Live Runtime (driver: wall clock, event dispatch, rebalance schedule)
+        │
+        ▼
   Live Market Data (Data Engine ← live Data Provider adapter)
         │
         ▼
@@ -475,7 +484,8 @@ Live trading reuses the *identical* core pipeline as research; only the injected
 
 Architecturally important points:
 
-- **Only the edges change.** The live Data Provider adapter replaces the historical one; the real Broker adapter replaces the simulated one; the wall clock replaces the simulated clock. The Strategy/Portfolio/Risk core is byte-for-byte the same code that was validated.
+- **Only the edges change.** The live Data Provider adapter replaces the historical one; the real Broker adapter replaces the simulated one; the Live Runtime's wall clock replaces the Backtesting Engine's simulated clock. The Strategy/Portfolio/Risk core is byte-for-byte the same code that was validated.
+- **The Live Runtime drives; it does not decide.** As the production pipeline driver, it owns timing, event dispatch, and rebalance scheduling, but contains no strategy/portfolio/risk logic and places no orders itself — it hands approved targets to the Execution Engine.
 - **Only promoted, versioned strategies trade.** Live mode runs exactly the validated artifact authorized by the promotion gate; the strategy version is traceable to its validation history.
 - **Risk and Monitoring are always on.** The Risk Engine gates every action with live limits; Monitoring continuously checks live-vs-expected and holds the kill-switch.
 - **Fail safe.** On error or uncertainty in the live path, the system halts and alerts rather than acting (Section 11).

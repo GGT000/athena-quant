@@ -154,7 +154,7 @@ Because the rules are identical code in both, a strategy's live risk behavior is
 
 ## 7. Data Flow Through the Portfolio & Risk Layer
 
-Per step, driven by the backtester or live loop, immediately downstream of the strategy layer (doc 04):
+Per step, driven by the Backtesting Engine (research) or Live Runtime (paper/live), immediately downstream of the strategy layer (doc 04):
 
 ```
   Relative intent from N strategies (signals / relative weights), as-of K
@@ -238,7 +238,7 @@ These encode the layer's defining invariants — construction/validation separat
 2. **v1 construction method default** (e.g., equal-weight selected names vs. score-proportional).
 3. **Concrete v1 risk-rule set and thresholds** (exposure/concentration/drawdown/sizing limits) and their default values.
 4. **Kill-switch trigger conditions and reset policy** — concrete conditions and how trading resumes after a trip.
-5. **Rebalance/turnover policy** — how often targets are re-formed and how turnover cost is balanced against signal freshness (interacts with doc 03 cost models).
+5. **Rebalance/invocation cadence & turnover policy** — this layer **owns the per-strategy rebalance cadence** (how often the pipeline is invoked to re-form a target), which is deliberately decoupled from the engine's bar cadence (see `03_BACKTESTING_ARCHITECTURE.md` §6.1). Open for the build phase: the concrete default cadence(s) and how turnover cost is balanced against signal freshness (interacts with doc 03 cost models). The *contract* that cadence is a portfolio-layer policy is resolved; the *default values* are a build choice.
 6. **Long/short and leverage scope for v1** — whether v1 is long-only (likely, given equity/ETF focus) with short/leverage designed-for.
 
 ---

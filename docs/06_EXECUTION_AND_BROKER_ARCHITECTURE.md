@@ -56,6 +56,7 @@ The layer is small on purpose. A large, clever execution layer would be a liabil
 Inherited, non-negotiable properties:
 
 - **Only approved targets arrive.** The Risk Engine sits immediately upstream and is unbypassable (doc 05); the Execution Engine never receives an unapproved target and never re-does risk.
+- **The pipeline that produces those targets is driven by the Live Runtime (doc 01 §4.13) in paper/live**, the production mirror of the Backtesting Engine. The Live Runtime invokes Feature → Strategy → Portfolio → Risk on the rebalance cadence and passes approved targets here; the Execution Engine is *not* the pipeline sequencer — it owns only order generation and lifecycle downstream of an approved target.
 - **Mode is an injected wiring choice, not branching logic.** Which broker adapter is wired in (simulated/paper/live) is decided at the composition root (doc 01). The Execution Engine's own logic does not branch on mode; it talks to *a* broker through one contract.
 - **The Simulated Broker shares the contract.** Because backtest (doc 03), paper, and live all speak the same broker contract, the execution path is exercised identically from the very first backtest. Paper trading is a faithful dress rehearsal, not a separate code path.
 
@@ -117,6 +118,8 @@ Every broker is an adapter satisfying the contract:
 - **Paper broker** — routes against live/real-time data but does not commit real capital; architecturally the same path as backtest under a live clock.
 - **Live broker (Upstox first)** — the first real-money adapter. All Upstox-specific detail — authentication, order semantics, rate limits, WebSocket/state peculiarities, error translation — is confined here.
 - **Future brokers** — added as new adapters; nothing upstream changes.
+
+**Operational coupling caveat.** In v1 the live *broker* (this layer) and the live *data* provider (doc 02 §2) are **both Upstox**. Their contracts are independent and either can be swapped without touching the core, but operationally the two live edges share one vendor and one point of failure — an Upstox outage degrades live data and execution together. This coupling is disclosed, not engineered away; a broker-independent fallback data path is designed-for as a later-phase resilience concern.
 
 ### 5.4 Contract tests guarantee interchangeability
 Per docs 01/03, all adapters must pass a **shared broker contract test suite**. This is what makes swapping or adding a broker safe: every adapter behaves identically at the boundary, so the Simulated Broker's behavior in research faithfully predicts the live adapter's behavior at the contract level. Behavioral parity at the seam is the guarantee that lets research trust live.

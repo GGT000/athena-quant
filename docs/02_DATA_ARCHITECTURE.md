@@ -36,6 +36,7 @@ To maximize research velocity without locking the architecture, the data layer i
 - **Granularity:** End-of-day (daily) OHLCV bars. Daily data covers the majority of intended research strategies and avoids premature complexity in storage and calendar handling. Intraday is contract-supported but out of scope for the first milestone.
 - **Historical data sources:** **NSE Bhavcopy** (official end-of-day files) as the primary source of record, with **Yahoo Finance** as a secondary/cross-check source. Both are free and broker-independent, which suits research and keeps the data layer decoupled from any broker. Each is a Provider adapter behind the standard contract, and the two are combined via the reconciliation policy (Section 9).
 - **Live data source:** **Upstox WebSocket**, introduced when paper/live trading comes online. It is a live-mode Provider adapter behind the same Data Engine contract, chosen because Upstox is the intended execution broker; it does **not** make the data layer broker-dependent (the contract remains broker-agnostic; only this adapter knows Upstox).
+  - **Operational coupling caveat (honest disclosure).** In v1, the live *data* edge and the live *broker* edge (doc 06) are **both Upstox**. The **contracts** are fully independent — either could be swapped without touching the core — but at the operational level the two live edges share a single vendor and single point of failure: an Upstox outage or account issue degrades both live data and execution simultaneously. This coupling has *not* been engineered away; only contract-level decoupling has. Resilience — a **secondary live-data provider** and a fallback path independent of the broker — is **designed-for** (the provider contract permits it) but is a deliberate later-phase concern, not a v1 guarantee.
 - **History depth:** As deep as Bhavcopy/Yahoo reliably supply, including delisted names where obtainable.
 
 **Universe definition (v1).** Rather than the unbounded "all NSE stocks," the v1 universe is defined explicitly via point-in-time index membership held in the Instrument Master:
@@ -134,7 +135,8 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 **Owns.**
 - Stable internal instrument identities.
 - Time-bounded attributes per identity: symbol(s), name, exchange, segment, instrument type, listing date, delisting date, lot size (for future derivatives), and index memberships over time.
-- Resolution of "what was the universe / what did this symbol mean, as of knowledge time T?"
+- **Point-in-time surveillance status** per identity: membership in NSE surveillance regimes — **Trade-to-Trade (T2T)**, **ASM** (Additional Surveillance Measure), and **GSM** (Graded Surveillance Measure), including the grade/tier — as time-versioned facts. These materially change tradability (T2T = delivery-only, no intraday; ASM/GSM = higher margins, price bands, periodic-call auctions, or restrictions) and are common in the midcap/smallcap universe, so they are first-class instrument metadata consumed by the backtester's fill-feasibility model (doc 03 §8).
+- Resolution of "what was the universe / what did this symbol mean / what was its surveillance status, as of knowledge time T?"
 
 **Guarantees.** A universe query for a historical date returns exactly the instruments that were live and listed then — not today's survivors. Symbol→identity resolution respects knowledge time so reused tickers never cross-contaminate histories.
 

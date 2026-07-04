@@ -139,6 +139,17 @@ Deterministic ordering rules:
 
 The loop is the concrete mechanism that unifies the no-lookahead model (via `K`) and the determinism model (via ordering) into a single, auditable simulation.
 
+### 6.1 Bar cadence vs. rebalance cadence (they are not the same)
+
+A critical distinction the loop must not conflate: **the granularity at which the clock advances (bar cadence) is independent of how often strategies are actually invoked to produce new targets (rebalance/invocation cadence).**
+
+- **Bar cadence** is how finely the Simulation Clock steps through time — daily in v1. The clock advances one valid trading instant at a time regardless of any strategy's schedule.
+- **Rebalance cadence** is how often the pipeline (steps 3–8) is invoked to form a fresh target — which may be daily, weekly, monthly, on a signal, or event-triggered, and may differ per strategy.
+
+The v1 fill convention (decide-on-close / fill-at-next-open, §13) fixes *how a decided order fills relative to a bar*; it does **not** imply daily rebalancing. A monthly strategy still advances daily bars (for mark-to-market, risk checks, and fill opportunities) but only *re-forms its target* on its scheduled rebalance instants. On non-rebalance bars, the existing target is simply held and marked.
+
+**Ownership of the schedule.** The Backtesting Engine and Live Runtime merely *advance bars and dispatch events*; **the rebalance/invocation cadence is a policy owned by the portfolio layer** (see `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md`) that decides, per strategy, on which instants the pipeline is invoked. Keeping cadence out of the engine preserves the engine's single responsibility (advance time honestly) and lets rebalance frequency be a researched hypothesis rather than a hardcoded loop property.
+
 ---
 
 ## 7. The Simulated Broker
@@ -172,6 +183,7 @@ The models (pluggable, so methodologies can evolve and be compared) account for:
 - **Liquidity and fill feasibility.** An order larger than available liquidity may partially fill or not fill; the model reflects that instead of assuming infinite depth at the touch.
 - **Lot and tick constraints.** Prices respect tick sizes and (for future derivatives) lot sizes; quantities are feasible, not fractional where fractions are impossible.
 - **Circuit limits and halts.** Price bands and trading halts constrain whether a fill is possible at a given price on a given day — a real Indian-market constraint that a naive backtest ignores.
+- **Surveillance segments (T2T / ASM / GSM).** NSE places flagged names into surveillance regimes that materially change execution feasibility: **Trade-to-Trade (T2T)** forbids intraday trading and mandates delivery-only, compulsory-settlement trades; **ASM/GSM** (Additional / Graded Surveillance Measures) impose constraints such as higher margins, price bands, periodic-call auctions, or trade restrictions. These regimes are common precisely in the **midcap/smallcap** portion of the v1 universe, so ignoring them would overstate tradability of exactly the names most likely to be flagged. The fill model consults the instrument's **point-in-time surveillance status** (carried in the instrument master, doc 02) and reflects the corresponding constraint (e.g., no intraday for T2T, restricted/blocked fills or auction-only for severe ASM/GSM grades) rather than assuming an ordinary continuous market.
 
 Every realism model is **configurable and versioned**, and the specific configuration is captured in the backtest record (Section 10). This makes it possible to answer "was this edge robust to realistic costs, or an artifact of frictionless assumptions?" — one of the most important honesty questions in quant research.
 
