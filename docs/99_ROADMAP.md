@@ -44,6 +44,16 @@ Futures and then options, with the lot-size, expiry, and margin machinery they r
 
 ---
 
+## Designed-for, Deferred (post-v1 capabilities)
+
+These are acknowledged now so they are not invented ad hoc later; none is a v1 deliverable, and each fits the existing contracts rather than requiring a redesign:
+
+- **Regulatory & bookkeeping surfaces.** A solo Indian-market operator will eventually need **contract-note ingestion and reconciliation** against Athena's ledger, **capital-gains reporting** (LTCG/STCG), and **audit trails** suitable for SEBI/ITR purposes. The groundwork already exists: the cost-model contract is segment- and holding-duration-aware (doc 03 §8), Analytics computes tax-aware total return (doc 11), and the ledger is immutable and auditable (doc 07). These become a reconciliation/reporting capability layered on top — not a change to the core.
+- **Resilience: secondary live-data path.** A broker-independent fallback data provider to decouple the live-data edge from the execution broker (the Upstox coupling caveat, docs 02 §2 / 06 §5.3).
+- **Corporate-action election policy.** Live/backtest handling of elective actions (rights/buyback/OFS/merger elections) beyond the v1 neutral baseline (doc 02 §5.4).
+
+---
+
 ## Documentation Milestones
 
 The architecture documentation lineage (design phase, preceding implementation):

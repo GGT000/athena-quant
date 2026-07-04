@@ -71,8 +71,21 @@ Provide the foundational primitives on which the entire architecture is assemble
 ### 4.2 The composition root (where the whole system is wired)
 The **composition root** is the single place where concrete implementations are constructed and injected into the ports that need them. It is the physical realization of dependency injection (doc 01 §8) and of mode-awareness (doc 01 §10): whether Athena runs a backtest, paper, or live session is decided *here*, by wiring the appropriate adapters (simulated vs. live data provider; simulated vs. real broker; simulated vs. wall clock; Backtesting Engine vs. Live Runtime driver), and **no subsystem above branches on mode**. This is the mechanism that makes research/production parity real rather than aspirational.
 
+**Startup sequence (the order matters).** Because every guarantee above ultimately rests on this wiring, the composition root follows a fixed, validated sequence:
+
+1. **Load configuration** (doc §5) and **validate it fully** — invalid configuration fails fast here, before anything is constructed.
+2. **Select mode** (backtest / paper / live) from the validated configuration — a data-driven selection, not a code branch.
+3. **Resolve secrets** by reference (doc §5.4) for the selected mode (e.g., broker credentials for live); confirm they are present and, for live, fresh (e.g., Upstox token refresh, doc 06 §5.3).
+4. **Construct the clock** — simulated (deterministic, seeded) for backtest; NTP-disciplined wall clock (§4.3) for paper/live.
+5. **Construct the edge adapters** for the mode — data provider(s) and broker (simulated vs. real) — behind their ports.
+6. **Construct the core** — Feature → Strategy → Portfolio → Risk — injecting the ports; the core is *identical* across modes and never sees which adapters it got.
+7. **Construct the driver** — Backtesting Engine (simulated time) or Live Runtime (wall-clock time) — and the Execution Engine wired to the broker port.
+8. **Wire cross-cutting services** — logging correlation context, event bus, system-health monitoring — and only then begin the run.
+
+The invariant: **construction is total and validated before the first tick.** Nothing runs until the whole object graph is assembled and configuration/secrets/clock are confirmed. This ordering is what the AI-scaffolding role (doc 10) and future contributors rely on, and it is why mode is a wiring concern, never a branch buried in a subsystem.
+
 ### 4.3 The clock abstraction
-Time is a **primitive, injected dependency** — never read ambiently. The clock abstraction lets the Backtesting Engine inject a deterministic simulated clock (doc 03) and the Live Runtime inject the wall clock (doc 01), using the same core. This is the linchpin of both determinism (research) and correct real-time behavior (live); it lives here because it is pure mechanism used by every temporal subsystem.
+Time is a **primitive, injected dependency** — never read ambiently. The clock abstraction lets the Backtesting Engine inject a deterministic simulated clock (doc 03) and the Live Runtime inject the wall clock (doc 01), using the same core. This is the linchpin of both determinism (research) and correct real-time behavior (live); it lives here because it is pure mechanism used by every temporal subsystem. **In live/paper mode the wall clock is sourced from an NTP-disciplined system clock, and the Live Runtime asserts sync freshness before ticking** — because fill-timestamp reconciliation and session-boundary correctness (docs 02/06) depend on an accurate clock, a stale or unsynced clock is a fail-safe halt rather than a silent proceed.
 
 ### 4.4 The event bus
 Core Infrastructure owns the **event-bus contract** (doc 01 §6) — the mechanism by which reactive, decoupled consumers respond to occurrences (bar received, signal generated, order filled, risk breached) without producers knowing about them. It owns the *bus*, not the *events' meaning*: the semantics of a `RiskLimitBreached` event belong to the Risk Engine; the bus only guarantees delivery and, in backtest, deterministic ordering under the simulated clock (doc 03 §5–6).
@@ -114,7 +127,7 @@ Be the single, explicit, version-controlled source of truth for all run paramete
 - **Mode lives in configuration, not logic.** Backtest/paper/live is a configuration + wiring decision resolved at the composition root, never a branch inside a subsystem.
 
 ### 5.4 Secrets
-Configuration holds **references** to secrets (broker/vendor credentials), never the secrets themselves. Secrets are supplied through secure external mechanisms and never committed to the repository (constitution security philosophy; docs 06/02). This keeps the repository safe to share and confines credential material to the secure boundary.
+Configuration holds **references** to secrets (broker/vendor credentials), never the secrets themselves. Secrets are supplied through secure external mechanisms and never committed to the repository (constitution security philosophy; docs 06/02). This keeps the repository safe to share and confines credential material to the secure boundary. **Short-lived credentials are refreshed, not hardcoded:** where a vendor issues expiring tokens (e.g., Upstox OAuth tokens expire daily, doc 06 §5.3), the secrets mechanism supports a scheduled pre-market refresh, and the Live Runtime confirms a valid, fresh credential before ticking — a failed refresh halts safely rather than proceeding unauthenticated.
 
 ### 5.5 What it must never do
 - Hold plaintext secrets in the repository.
@@ -162,6 +175,9 @@ Consistent with the constitution's "fail safe," system-health monitoring can **s
 - Modify strategy, portfolio, or execution logic.
 - Place or cancel orders (it signals; risk/execution act).
 - Be a dependency of the core domain logic (the core must run without it; it observes from outside).
+
+### 7.5 Operator interface surface (acknowledged, deferred)
+Athena is single-operator, so its human-facing surface is intentionally minimal — but it must exist, and it is named here so the first Phase 0 contributor does not invent one ad hoc. The operator interacts with Athena to: launch runs, register hypotheses and review proposals, inspect experiments/knowledge-base queries and Analytics reports (doc 11), **approve capital-affecting promotion gates and kill-switch resets** (docs 05/08), and receive alerts. The concrete form — CLI, notebook widgets, dashboards, and alert delivery channel(s) (e.g., email/Telegram/Slack) — is **deliberately deferred to build-phase tooling**; only two things are fixed by architecture: (a) alert *delivery* is an operational concern of this foundation layer (adjacent to Monitoring), and (b) the interface may **never** grant a capability that bypasses the guardrails — in particular, capital approvals remain explicit human actions (doc 08 §7.2) regardless of how they are surfaced.
 
 ---
 
@@ -239,16 +255,17 @@ These encode the foundation's defining property — pure mechanism with strict b
 - **Core Infrastructure owns the composition root, injectable clock, event bus, and error taxonomy** — the physical basis of DI, mode-awareness, determinism, and parity.
 - **Configuration is a single validated source, injected not global, secrets-by-reference, versioned with results.**
 - **Logging is structured/correlated observation only** — never a channel, never swallows errors.
-- **Monitoring observes and signals** (health + live-vs-expected) but never trades; it feeds decay detection (doc 08).
-- **The Database Layer hides storage technology behind contracts** for the market-data, ledger, and knowledge-base stores, with append-only/versioned integrity.
+- **System-Health Monitoring observes and signals** operational health but never trades; *live-vs-expected surveillance* is a separate Research-ring subsystem (doc 01 §4.19) that feeds decay detection (doc 08).
+- **The Database Layer hides storage technology behind contracts** for the market-data, ledger, knowledge-base, and model-artifact stores, with append-only/versioned integrity.
 
 **Still open — deferred to the build phase** (must not alter the contracts/invariants above):
 
 1. **Configuration format and layering** (file formats, environment overlays, how `config/` is structured) and the secret-management mechanism used.
 2. **Logging sink(s) and structured format** concrete choices, and log retention.
 3. **Monitoring alerting channels and health-check specifics** (what is checked, how alerts reach a single operator).
-4. **Concrete storage technologies** per store (columnar files / time-series DB / relational / graph), chosen against access patterns — shared with docs 02/07 open items.
+4. **Concrete storage technologies** per store (columnar files / time-series DB / relational / graph / artifact store), chosen against access patterns — shared with docs 02/07 open items.
 5. **DI mechanism** (framework vs. hand-wired composition root) suited to single-operator maintainability.
+6. **Operator interface form** (§7.5) — CLI vs. notebook vs. dashboard, and alert-delivery channel(s) — deferred to build-phase tooling, bounded by the no-guardrail-bypass rule.
 
 ---
 
@@ -256,7 +273,7 @@ These encode the foundation's defining property — pure mechanism with strict b
 
 With the platform-services layer specified, every subsystem above (docs 02–08) now rests on an explicitly-defined foundation rather than assumed primitives. The cross-cutting guarantees the whole platform depends on — parity, determinism, reproducibility, broker/vendor independence, fail-loud/fail-safe, least privilege — are shown to be *implemented here*, in pure mechanism, with strict boundaries that keep policy out of the basement.
 
-One design document remains: **`10_AI_INTEGRATION_ARCHITECTURE.md`**, which specifies the surface through which AI assistants participate as bounded, interface-mediated, auditable research collaborators — the last core component named in the constitution and the one that most distinguishes Athena. The recommended next (and final architecture) document is `10_AI_INTEGRATION_ARCHITECTURE.md`, after which the design phase is complete and Phase 0 implementation can begin.
+The remaining design documents — **`10_AI_INTEGRATION_ARCHITECTURE.md`** (the bounded AI research-collaborator surface) and **`11_ANALYTICS_ARCHITECTURE.md`** (versioned metrics over immutable substrate) — complete the set, after which the design phase is complete and Phase 0 implementation can begin.
 
 ---
 

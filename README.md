@@ -33,7 +33,7 @@ The architecture design phase is complete (docs `00`–`11`).
 | Path | Purpose |
 |------|---------|
 | `docs/` | Authoritative design documents (above) |
-| `src/` | Source code — internal structure established in Phase 0 (see `01` §9) |
+| `src/` | Source code — `src/athena/` ring packages (`foundation`/`data`/`domain`/`execution`/`research`); module layout within each established in Phase 0 (see `01` §9) |
 | `tests/` | Unit, contract, and integration tests |
 | `research/` | Exploratory research notes and references |
 | `notebooks/` | Interactive exploration (never the home of production logic) |

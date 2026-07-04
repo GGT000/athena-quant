@@ -262,6 +262,7 @@ These encode the layer's defining invariants — no-skip lifecycle, out-of-sampl
 3. **Walk-forward windowing defaults** (window sizes, roll cadence, purge/embargo lengths) for the v1 daily universe.
 4. **Decay-detection method and thresholds** — how persistent/meaningful a live-vs-expected divergence must be to trigger demotion.
 5. **Small-capital sizing policy** — how much real capital the first live gate authorizes, coordinated with the Risk Engine (doc 05).
+6. **Regulatory & bookkeeping reconciliation** *(designed-for, deferred — see `99_ROADMAP.md`)* — contract-note ingestion/reconciliation against the ledger, LTCG/STCG reporting, and SEBI/ITR-suitable audit trails. Groundwork exists (holding-duration-aware costs doc 03 §8, tax-aware Analytics doc 11, immutable auditable ledger doc 07); it layers on top rather than altering the lifecycle.
 
 ---
 
