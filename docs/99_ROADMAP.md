@@ -55,10 +55,12 @@ The architecture documentation lineage (design phase, preceding implementation):
 - [x] `04_STRATEGY_AND_FEATURE_ARCHITECTURE.md` — feature & strategy
 - [x] `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md` — portfolio & risk
 - [x] `06_EXECUTION_AND_BROKER_ARCHITECTURE.md` — execution & broker
-- [ ] `07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md` — experiment ledger & knowledge base
-- [ ] `08_RESEARCH_LIFECYCLE_ARCHITECTURE.md` — Research Engine / lifecycle orchestration
-- [ ] `09_PLATFORM_SERVICES_ARCHITECTURE.md` — configuration, logging, monitoring, infrastructure, database
-- [ ] `10_AI_INTEGRATION_ARCHITECTURE.md` — AI integration surface
+- [x] `07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md` — experiment ledger & knowledge base
+- [x] `08_RESEARCH_LIFECYCLE_ARCHITECTURE.md` — Research Engine / lifecycle orchestration
+- [x] `09_PLATFORM_SERVICES_ARCHITECTURE.md` — configuration, logging, monitoring, infrastructure, database
+- [x] `10_AI_INTEGRATION_ARCHITECTURE.md` — AI integration surface
+
+**The architecture design phase is complete.** Implementation begins with **Phase 0 — Foundations & Contracts**.
 
 ---
 

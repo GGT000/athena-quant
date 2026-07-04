@@ -19,9 +19,13 @@ The architecture is specified as a numbered, authoritative lineage. Each documen
 | [`04_STRATEGY_AND_FEATURE_ARCHITECTURE.md`](docs/04_STRATEGY_AND_FEATURE_ARCHITECTURE.md) | Feature & strategy contracts, ML integration |
 | [`05_PORTFOLIO_AND_RISK_ARCHITECTURE.md`](docs/05_PORTFOLIO_AND_RISK_ARCHITECTURE.md) | Portfolio construction & independent risk gate |
 | [`06_EXECUTION_AND_BROKER_ARCHITECTURE.md`](docs/06_EXECUTION_AND_BROKER_ARCHITECTURE.md) | Execution & broker-agnostic routing |
+| [`07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`](docs/07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md) | Experiment ledger & compounding knowledge base |
+| [`08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`](docs/08_RESEARCH_LIFECYCLE_ARCHITECTURE.md) | Research Engine — gated scientific lifecycle |
+| [`09_PLATFORM_SERVICES_ARCHITECTURE.md`](docs/09_PLATFORM_SERVICES_ARCHITECTURE.md) | Cross-cutting foundation (config, logging, monitoring, infra, DB) |
+| [`10_AI_INTEGRATION_ARCHITECTURE.md`](docs/10_AI_INTEGRATION_ARCHITECTURE.md) | Bounded AI research-collaborator surface |
 | [`99_ROADMAP.md`](docs/99_ROADMAP.md) | Phase sequence, milestones, and progress |
 
-Planned next: `07` experiment & knowledge base, `08` research lifecycle, `09` platform services, `10` AI integration.
+The architecture design phase is complete (docs `00`–`10`).
 
 ## Repository Layout
 
@@ -39,7 +43,7 @@ Planned next: `07` experiment & knowledge base, `08` research lifecycle, `09` pl
 
 ## Status
 
-**Design phase.** The architecture documentation (docs `00`–`06`) is complete; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
+**Architecture design phase complete.** The full architecture documentation (docs `00`–`10`) is written; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
 
 ## Setup
 
