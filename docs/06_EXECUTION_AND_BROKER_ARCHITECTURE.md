@@ -149,7 +149,7 @@ Execution is the one place that can move real capital, so it follows the constit
 
 - **On broker/technical failure, halt action.** A failed order submission, lost connectivity, or ambiguous order state causes the Execution Engine to stop initiating new action and raise an alert — it never blindly retries into an uncontrolled state or assumes success.
 - **Ambiguity resolves toward safety.** If it is unclear whether an order filled, the engine treats the state as unknown and reconciles against the broker's truth before acting further — it never assumes a fill.
-- **The kill-switch halts execution immediately.** When the Risk Engine/Monitoring (docs 01/05) trip the kill-switch, the Execution Engine stops placing orders. Execution obeys the halt; it does not get a vote.
+- **The kill-switch halts execution immediately.** When the Risk Engine/Monitoring (docs 01/05) trip the kill-switch, the Execution Engine stops placing orders. Execution obeys the halt; it does not get a vote. **Reset is human-only and open positions are held by default** — the authoritative trip/reset semantics are defined in `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md` §5.5; this layer defers to them rather than redefining them. Any de-risking of open positions during a halt still flows through the normal Risk-approved path, never an uncontrolled bypass.
 - **Errors are typed and translated at the adapter boundary.** Broker/transport failures become Athena's neutral error taxonomy; the Execution Engine reasons in neutral terms.
 - **Everything is observable and recorded.** Order events, fills, failures, discrepancies, and halts are logged with context (doc 01) and fed to Monitoring and the Experiment Manager.
 
@@ -204,17 +204,19 @@ These encode the layer's defining invariants — broker-agnosticism, no strategy
 - **Target-vs-actual diff** is the execution model, driven from broker-reported actual state; **reconciliation** keeps views aligned.
 - **All modes share one broker contract**; Simulated Broker (doc 03) is a first-class adapter, making paper a faithful dress rehearsal.
 - **Upstox is the first live adapter**; broker-specific detail is confined to adapters.
-- **Fail-safe execution posture**; the Risk/Monitoring **kill-switch halts execution**, which execution obeys.
+- **Fail-safe execution posture**; the Risk/Monitoring **kill-switch halts execution**, which execution obeys (reset semantics per doc 05 §5.5: human-only reset, open positions held by default).
 - **Tight security posture** on the capital-affecting surface; credentials secured, authority gated and least-privilege.
+- **The broker contract is defined *before* the first (Upstox) adapter** (see below), to prevent vendor lock-in through the interface.
+
+**Contract-before-adapter (mandatory sequencing, prevents interface lock-in).** The broker contract must be specified and its shared contract tests written **before** the Upstox adapter is implemented. If the adapter comes first, the contract will be silently shaped by Upstox's capability set (GTT/Cover-Order/Bracket-Order, its auth semantics, its rate limits) — a subtle form of vendor lock-in *through the interface* that no amount of later adapter-swapping can undo. The rule: **the contract requires exactly a minimal set of broker-neutral primitives** (submit / modify / cancel / status+fills / account+positions); anything richer that a specific broker offers is an **adapter-only capability, declared via a capability/feature-flag** on the adapter, never assumed by the core. This is to be captured as an **Architecture Decision Record before Phase 4** (per doc 00's ADR practice).
 
 **Still open — deferred to the build phase** (must not alter the contracts/invariants above):
 
-1. **v1 order types** exposed by the contract (e.g., market vs. limit) and the default used to realize targets, coordinated with the fill convention (doc 03).
-2. **Upstox adapter specifics** — auth flow, order/WebSocket semantics, rate limits, error mapping (confined to the adapter).
+1. **v1 order types** exposed by the contract (e.g., market vs. limit) and the default used to realize targets, coordinated with the fill convention (doc 03) — constrained to the minimal broker-neutral primitive set above.
+2. **Upstox adapter specifics** — auth flow, order/WebSocket semantics, rate limits, error mapping, and which richer Upstox capabilities (GTT/CO/BO) are exposed as declared adapter-only capabilities (confined to the adapter).
 3. **Reconciliation cadence and tolerance** — how often and how tightly intended vs. actual is checked in live mode.
 4. **Retry/halt policy details** — concrete conditions distinguishing a safe retry from a fail-safe halt.
-5. **Kill-switch reset/resume policy** — how live execution resumes after a halt (shared with doc 05).
-6. **Partial-fill/day-boundary policy** — how unfilled portions of a target are treated across sessions (interacts with rebalance policy, doc 05).
+5. **Partial-fill/day-boundary policy** — how unfilled portions of a target are treated across sessions (interacts with rebalance policy, doc 05).
 
 ---
 

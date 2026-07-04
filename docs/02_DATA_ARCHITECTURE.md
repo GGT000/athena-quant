@@ -129,6 +129,8 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 
 **v1 providers.** Two concrete providers: **NSE Bhavcopy** (primary source of record for NSE daily equities/ETFs/indices and corporate actions) and **Yahoo Finance** (secondary/cross-check). Each satisfies the same provider contract, validated by a shared **provider contract test suite**, so any future provider is a drop-in. The **Upstox WebSocket** live adapter is added later for paper/live mode behind the same contract.
 
+> **Yahoo Finance scope caveat (be honest about what it can and cannot do).** Yahoo's `*.NS` coverage is weak in exactly the places Athena claims to defend: delisted names are largely absent, corporate-action history is incomplete, and Nifty Midcap/Smallcap deep history is patchy — and Yahoo typically exposes *already-adjusted* prices, which would smuggle in lookahead if trusted for point-in-time work. Yahoo is therefore treated as a **sanity cross-check for surviving large-caps only**, *not* a legitimate source across the full universe. It must never be relied on for delisted-name coverage, survivorship-free universes, or authoritative corporate actions — those come from Bhavcopy archives and the NSE Corporate Actions feed. The provider contract's "what it can supply" advertisement (above) is where this narrow scope is declared.
+
 ### 5.3 Instrument Master
 **Purpose.** Be the canonical, point-in-time registry of every instrument Athena has ever known, including delisted, merged, and renamed names — the primary defense against survivorship bias.
 
@@ -154,6 +156,10 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 **Why this matters.** A 1:2 split halves the raw price overnight. Without adjustment, a strategy sees a fake -50% return; with naive (full-history) adjustment applied to a point-in-time query, the backtest "knows" about a split before it was announced — a subtle lookahead. Ingesting actions independently and deriving explicit factors makes both failure modes impossible *and* makes the adjustment auditable and reproducible (you can see exactly which factor was applied and why).
 
 **Never.** Applies an action's adjustment to data dated before that action was knowable; derives actions implicitly by inferring them from price jumps (they are ingested as authoritative facts); bakes adjustment irreversibly into stored raw data (raw, actions, and factors are stored separately so any as-of view can be reconstructed).
+
+**Elective actions require a *policy*, not just an adjustment (designed-for).** Some corporate actions are not merely price/quantity adjustments — they require the *holder to elect* an action, and a backtest must model that election. Rights issues (subscribe or renounce), buybacks (tender vs. open-market participation), Offer-for-Sale (OFS) participation, schemes of arrangement, and mergers with cash-plus-stock consideration all fall here. Treating these as pure adjustable facts (as the base adjustment machinery does) is insufficient. Athena therefore reserves a **corporate-action policy** as a designed-for extension: a pluggable decision (default: the neutral/non-participating baseline — e.g., renounce rights, do not tender) that lives adjacent to the strategy contract or as a portfolio construction constraint (doc 05), *not* inside the ingest-and-adjust path. The Corporate Actions Service supplies the *facts and the election options*; the *policy* that responds to them is a separate, testable concern. v1 may implement only the neutral baseline, but the data model records enough (action type, terms, election window) for a policy to be added without redesign.
+
+**Dividend tax treatment (feeds Analytics).** Post-2020, Indian dividends are taxable in the holder's hands (with TDS at source). The price-only vs. total-return adjustment methodology (below and §5.6) governs *price series*; separately, the recorded dividend facts must retain enough detail (gross amount, ex-date, knowledge time) that **Analytics (doc 01) can compute both pre-tax and post-tax total return**. This matters for live P&L reconciliation: without post-tax total return, realized live P&L will diverge from a pre-tax backtest by the TDS/dividend-tax amount. The data layer owns the *facts*; Analytics owns the *tax-aware metric*; the two must not be conflated.
 
 ### 5.5 Trading Calendar Service
 **Purpose.** Define valid trading sessions, holidays, and bar timestamps per exchange and segment.
@@ -301,10 +307,12 @@ Indian-market detail is confined to the data layer so the rest of Athena stays m
 
 - **NSE/BSE segments and sessions** live in the Trading Calendar Service.
 - **Corporate-action density** (splits, bonuses, dividends, rights common in Indian equities) is owned by the Corporate Actions Service.
-- **Index membership and reconstitution** (Nifty family, sector indices) is time-versioned in the Instrument Master, so historical index universes are correct.
+- **Index membership and reconstitution** (Nifty family, sector indices) is time-versioned in the Instrument Master, so historical index universes are correct. **Reconstitutions are pre-announced**, so membership is recorded *bitemporally with both an announcement knowledge time and an effective event time* — a strategy that trades index changes may only act on the announcement once it is knowable, and the universe only actually changes on the effective date. Conflating the two dates is a lookahead bug this model specifically prevents.
 - **Symbol reuse and name changes** are absorbed by stable identity resolution.
 - **Future derivatives** (lot sizes, expiries, margin) have reserved metadata slots in the Instrument Master so they are an extension, not a redesign.
 - **Official sources** (e.g., NSE bhavcopy and corporate-action feeds) are just one kind of Provider adapter behind the standard contract.
+- **Bhavcopy availability lag.** The official Bhavcopy is published roughly ~30 minutes after the close (and archive URLs/formats rotate over time). This is irrelevant for historical research, but it constrains **live** operation: a decide-on-close / fill-at-next-open strategy (doc 03) can only finalize its close-based decision once that session's Bhavcopy is available — comfortably before the next open, but the Live Runtime (doc 01 §4.13) must schedule around this lag rather than assume close data is instantaneous. The Bhavcopy adapter declares this availability characteristic so the live scheduler can honor it.
+- **Timezone and late holiday changes.** All timestamps are **IST-explicit** (never naive/local-ambiguous), since correct point-in-time semantics depend on unambiguous instants. NSE occasionally **adds or cancels holidays at short notice**; the bitemporal Trading Calendar handles this correctly — a calendar change is a new knowledge-time fact, so a backtest reconstructs the calendar *as it was known then*, and a late change never silently rewrites history. This is called out explicitly because naive calendars are a common, silent source of misaligned series.
 
 Supporting a new segment or eventually a new market is therefore a contained change within these components, never a ripple through the core.
 
@@ -358,6 +366,8 @@ These tests *are* the enforcement mechanism for Section 8's guarantees — disci
 5. **Intraday timing** — when to turn on the contract-supported-but-deferred intraday capability.
 
 None of these decisions may alter the contracts or invariants defined above; they are implementations behind stable seams.
+
+**Storage-scale reassurance (single-operator).** The bitemporal + append-only + versioned discipline is deliberately conservative, but it does not strain a solo setup: Nifty 500 daily bars over ~30 years is on the order of 500 × ~7,500 trading days × ~50 bytes ≈ **~200 MB base**, plus corrections/versions and the separate corporate-action/factor/adjusted stores — still comfortably within a few GB. Deep history for the full mid/smallcap universe including delisted names remains in the low-GB range. Storage cost is therefore a non-issue for daily data on a single machine; the discipline buys reproducibility essentially for free. (Intraday, if enabled later, changes this materially and is scoped separately.)
 
 ---
 

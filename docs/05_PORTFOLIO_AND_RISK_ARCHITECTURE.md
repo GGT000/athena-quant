@@ -133,6 +133,15 @@ This framing — rejection as first-class outcome rather than exception — matt
 ### 5.5 The kill-switch
 The Risk Engine owns the **kill-switch**: a mechanism to immediately halt trading when a severe condition is detected (by a risk rule or by a signal from Monitoring, doc 01). Consistent with the constitution's "fail safe, not open," tripping the kill-switch stops *action* (no new orders) and alerts — a missed opportunity is acceptable; an uncontrolled action is not. The kill-switch is evaluated in the same gate path so it cannot be bypassed.
 
+**Trip and reset semantics (minimum defined behavior).** A half-designed kill-switch is dangerous, so the following are fixed by design even though concrete thresholds are a build choice:
+
+- **Reset is human-only.** Tripping is automatic; *resuming* live trading after a trip requires an explicit human action. Per the constitution's security philosophy, no automated process — and no AI assistant — may re-enable execution. This prevents an automatic reset from re-entering the very condition that tripped the switch.
+- **Research continues; only execution halts.** A kill-switch trip stops *live/paper order placement* only. Research — backtesting, validation, analysis — is unaffected, because the switch protects *capital*, not *computation*. (Indeed, diagnosing why the switch tripped usually *requires* research to continue.)
+- **Open positions are held, not force-liquidated, by default.** A trip halts *new* action; it does not itself dump existing positions (a panic liquidation can be worse than a controlled hold). What to do with open positions during a halt — hold (default), reduce, or flatten — is an explicit, human-directed decision, and any de-risking still flows through the normal Risk-approved Execution path, never as an uncontrolled bypass.
+- **The trip and its reason are recorded** (doc 01 logging/ledger), so every halt is auditable and analyzable.
+
+These are shared, authoritative semantics; doc 06 §11 (execution's kill-switch obedience) defers to this subsection rather than redefining reset behavior.
+
 ### 5.6 What it must never do
 - **Depend on strategy or portfolio internals** — it validates their outputs against policy.
 - **Be bypassed** — no path from construction to execution may skip it.
@@ -237,7 +246,7 @@ These encode the layer's defining invariants — construction/validation separat
 1. **v1 capital-allocation default** across strategies (e.g., equal-weight vs. volatility-parity) — the contract allows any; the default is a build choice.
 2. **v1 construction method default** (e.g., equal-weight selected names vs. score-proportional).
 3. **Concrete v1 risk-rule set and thresholds** (exposure/concentration/drawdown/sizing limits) and their default values.
-4. **Kill-switch trigger conditions and reset policy** — concrete conditions and how trading resumes after a trip.
+4. **Kill-switch trigger conditions** — the concrete conditions/thresholds that trip the switch (the *reset/resume semantics* are resolved in §5.5: human-only reset, research continues, open positions held by default).
 5. **Rebalance/invocation cadence & turnover policy** — this layer **owns the per-strategy rebalance cadence** (how often the pipeline is invoked to re-form a target), which is deliberately decoupled from the engine's bar cadence (see `03_BACKTESTING_ARCHITECTURE.md` §6.1). Open for the build phase: the concrete default cadence(s) and how turnover cost is balanced against signal freshness (interacts with doc 03 cost models). The *contract* that cadence is a portfolio-layer policy is resolved; the *default values* are a build choice.
 6. **Long/short and leverage scope for v1** — whether v1 is long-only (likely, given equity/ETF focus) with short/leverage designed-for.
 
