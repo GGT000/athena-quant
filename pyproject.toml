@@ -1,15 +1,38 @@
 [project]
 name = "athena"
 version = "0.1.0"
-description = "Project Athena - research & experiments scaffold"
+description = "Project Athena — an AI-assisted quantitative research operating system for the Indian markets"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.12"
+dependencies = []
 
-[tool.poetry]
-name = "athena"
-version = "0.1.0"
-description = "Project Athena - research & experiments scaffold"
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "pytest>=8.0",
+]
 
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

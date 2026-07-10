@@ -44,14 +44,22 @@ The architecture design phase is complete (docs `00`–`11`).
 
 ## Status
 
-**Architecture design phase complete.** The full architecture documentation (docs `00`–`11`) is written; implementation begins with **Phase 0 — Foundations & Contracts** (see [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md)).
+**Architecture design phase complete** (docs `00`–`11`). **Phase 0 — Foundations & Contracts** has begun: the toolchain is bootstrapped (uv, Python 3.12, ruff, mypy strict, pytest — see [`docs/adr/`](docs/adr/README.md)) and the `src/athena/` ring packages import green. Next up: the `foundation` ring (composition root, injectable clock, error taxonomy) and the core contracts. See [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md).
 
 ## Setup
 
-Create a virtual environment and install dependencies:
+Requires [`uv`](https://docs.astral.sh/uv/). Create the environment (installs Python 3.12 and dev tools from the lockfile):
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
+uv sync
+```
+
+Run the checks:
+
+```powershell
+uv run pytest      # tests
+uv run ruff check  # lint
+uv run mypy        # type-check (strict)
 ```
 
 ## License

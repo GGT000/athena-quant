@@ -1,4 +1,3 @@
-# Add project Python dependencies here
-# Example:
-# numpy>=1.25.0
-# pandas>=2.2.0
+# Dependencies are managed in pyproject.toml with uv (see docs/adr/0002-*).
+# Install with:  uv sync
+# This file is retained only as a pointer for tools that look for it.
