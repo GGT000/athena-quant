@@ -18,7 +18,8 @@ The most common entry points are re-exported here for convenience.
 
 from __future__ import annotations
 
-from athena.foundation.composition import Application, CompositionRoot
+from typing import TYPE_CHECKING
+
 from athena.foundation.config import (
     AthenaConfig,
     ConfigLoader,
@@ -35,6 +36,9 @@ from athena.foundation.core import (
 from athena.foundation.database import VersionRef
 from athena.foundation.logging import Logger, LogLevel, StructuredLogger
 from athena.foundation.monitoring import HealthMonitor, HealthStatus
+
+if TYPE_CHECKING:
+    from athena.foundation.composition import Application, CompositionRoot
 
 __all__ = [
     "Application",
@@ -55,4 +59,18 @@ __all__ = [
     "TomlConfigLoader",
     "VersionRef",
 ]
+
+
+def __getattr__(name: str) -> object:
+    # The composition root depends on *every* ring (it is where they are wired
+    # together), so importing it eagerly here would create a cycle: an outer-ring
+    # module importing ``athena.foundation.core`` re-enters this package before
+    # the root's own dependencies are initialised. It is therefore resolved
+    # lazily — reachable as ``athena.foundation.CompositionRoot`` but imported
+    # only on first access, never during ring bootstrapping.
+    if name in ("Application", "CompositionRoot"):
+        from athena.foundation import composition
+
+        return getattr(composition, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

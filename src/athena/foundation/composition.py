@@ -7,17 +7,25 @@ research/production parity (doc 01 §10): the identical core runs against a
 simulated clock + simulated edges (backtest) or a wall clock + live edges
 (paper/live), and no subsystem above ever learns which.
 
-The startup sequence is fixed and validated (doc 09 §4.2). In Phase 0 only the
-foundation-level steps (1-4, 8) construct real objects; the edge/core/driver
-steps (5-7) are explicit, named extension points that later phases fill in. The
-sequence itself is written out now so the *order* — the thing every guarantee
-above depends on — is legible and testable from the start.
+The startup sequence is fixed and validated (doc 09 §4.2). Steps 1-4 and 8 always
+construct the foundation spine; steps 5-7 (edges, core, driver) construct the
+research pipeline *when the backtest edges are injected*, and remain inert
+extension points otherwise (the Phase-0 foundation-only application, and paper/live
+until the Live Runtime lands in Phase 4). The sequence itself is written out in full
+so the *order* — the thing every guarantee above depends on — is legible and
+testable from the start.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
+from athena.data.market_data import MarketDataPort
+from athena.domain.backtesting import BacktestingEngine
+from athena.domain.strategy import Strategy
+from athena.execution.broker import Broker
 from athena.foundation.config.loader import ConfigLoader
 from athena.foundation.config.models import AthenaConfig, RunMode
 from athena.foundation.config.secrets import SecretResolver
@@ -29,6 +37,7 @@ from athena.foundation.core.clock import (
 )
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import EventBus, InProcessEventBus
+from athena.foundation.core.identifiers import Symbol
 from athena.foundation.logging.core import (
     CorrelationContext,
     LogSink,
@@ -46,10 +55,11 @@ from athena.foundation.monitoring.core import (
 class Application:
     """The fully-constructed, ready-to-run object graph.
 
-    In Phase 0 this holds the foundation spine (validated config, resolved mode,
-    injected clock, event bus, logger, and health monitor). Later phases extend
-    it with the edge adapters, the core pipeline, and the driver — always
-    constructed here, never by the subsystems themselves.
+    Always holds the foundation spine (validated config, resolved mode, injected
+    clock, event bus, logger, and health monitor). ``driver`` is the run's engine —
+    a :class:`BacktestingEngine` when backtest edges are wired, and ``None`` for a
+    foundation-only application or until the Live Runtime lands (Phase 4). It is
+    always constructed here, never by the subsystems themselves.
     """
 
     config: AthenaConfig
@@ -58,6 +68,7 @@ class Application:
     event_bus: EventBus
     logger: StructuredLogger
     health_monitor: HealthMonitor
+    driver: BacktestingEngine | None = None
 
 
 class CompositionRoot:
@@ -78,6 +89,12 @@ class CompositionRoot:
         log_sink: LogSink | None = None,
         kill_switch: KillSwitchSignal | None = None,
         alert_channel: AlertChannel | None = None,
+        market_data: MarketDataPort | None = None,
+        broker: Broker | None = None,
+        strategy: Strategy | None = None,
+        universe: Sequence[Symbol] | None = None,
+        calendar: Sequence[datetime] | None = None,
+        base_quantity: int = 1,
     ) -> None:
         self._loader = loader
         self._secret_resolver = secret_resolver
@@ -86,6 +103,12 @@ class CompositionRoot:
         self._log_sink = log_sink
         self._kill_switch = kill_switch
         self._alert_channel = alert_channel
+        self._market_data = market_data
+        self._broker = broker
+        self._strategy = strategy
+        self._universe = universe
+        self._calendar = calendar
+        self._base_quantity = base_quantity
 
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
@@ -93,9 +116,9 @@ class CompositionRoot:
         mode = config.run_mode  # step 2 — data-driven selection, not a branch
         self._resolve_secrets(config, mode)  # step 3
         clock = self._construct_clock(config, mode)  # step 4
-        self._construct_edges(config, mode)  # step 5 — Phase 1/4
-        self._construct_core(config)  # step 6 — Phase 1
-        self._construct_driver(config, mode)  # step 7 — Phase 1/4
+        edges = self._construct_edges(config, mode)  # step 5 — Phase 1/4
+        strategy = self._construct_core(config, edges)  # step 6 — Phase 1
+        driver = self._construct_driver(config, mode, clock, edges, strategy)  # step 7
         event_bus, logger, health_monitor = self._wire_cross_cutting_services(clock)  # step 8
         return Application(
             config=config,
@@ -104,6 +127,7 @@ class CompositionRoot:
             event_bus=event_bus,
             logger=logger,
             health_monitor=health_monitor,
+            driver=driver,
         )
 
     # --- Step 1 -----------------------------------------------------------
@@ -140,32 +164,76 @@ class CompositionRoot:
         return SystemClock(sync_monitor=self._clock_sync_monitor)
 
     # --- Step 5 (Phase 1/4) ----------------------------------------------
-    def _construct_edges(self, config: AthenaConfig, mode: RunMode) -> None:
+    def _construct_edges(
+        self, config: AthenaConfig, mode: RunMode
+    ) -> tuple[MarketDataPort, Broker] | None:
         """Construct the data-provider and broker adapters for the mode.
 
-        Extension point: the simulated/historical data provider and simulated
-        broker (backtest) or live data provider and real broker (paper/live) are
-        wired here, behind their ports (docs 02/06). Not yet implemented in
-        Phase 0.
+        Returns the injected edges behind their ports (docs 02/06), or ``None``
+        when no edges were supplied — the foundation-only application. The edges
+        are interchangeable adapters (doc 01 §7 rule 6): the core above never sees
+        which pair it got.
         """
+        if self._market_data is None or self._broker is None:
+            return None
+        return (self._market_data, self._broker)
 
     # --- Step 6 (Phase 1) -------------------------------------------------
-    def _construct_core(self, config: AthenaConfig) -> None:
-        """Construct the mode-agnostic core: Feature -> Strategy -> Portfolio ->
-        Risk, injecting the ports from step 5 (docs 03-05).
+    def _construct_core(
+        self, config: AthenaConfig, edges: tuple[MarketDataPort, Broker] | None
+    ) -> Strategy | None:
+        """Construct the mode-agnostic core, injecting the ports from step 5.
 
-        Extension point: not yet implemented in Phase 0. The core is identical
-        across modes and never sees which adapters it got.
+        In this slice the core is the injected strategy (the full
+        Feature -> Strategy -> Portfolio -> Risk pipeline lands incrementally in
+        later Phase-1 work, docs 03-05). Returns ``None`` when there are no edges
+        to drive. The core is identical across modes and never sees which adapters
+        it got.
         """
+        if edges is None:
+            return None
+        return self._strategy
 
     # --- Step 7 (Phase 1/4) ----------------------------------------------
-    def _construct_driver(self, config: AthenaConfig, mode: RunMode) -> None:
-        """Construct the driver: the Backtesting Engine (simulated time) or the
-        Live Runtime (wall-clock time), plus the Execution Engine wired to the
-        broker port (docs 03/06).
+    def _construct_driver(
+        self,
+        config: AthenaConfig,
+        mode: RunMode,
+        clock: Clock,
+        edges: tuple[MarketDataPort, Broker] | None,
+        strategy: Strategy | None,
+    ) -> BacktestingEngine | None:
+        """Construct the driver: the Backtesting Engine (simulated time) or, in
+        Phase 4, the Live Runtime (wall-clock time), plus the Execution Engine
+        wired to the broker port (docs 03/06).
 
-        Extension point: not yet implemented in Phase 0.
+        Mode is honoured by *wiring*, not branching: given backtest edges and a
+        backtest mode this returns a :class:`BacktestingEngine` bound to the
+        injected :class:`SimulatedClock`; paper/live wait for the Live Runtime and
+        return ``None`` for now; and with no edges there is no driver.
         """
+        if edges is None:
+            return None
+        if mode is not RunMode.BACKTEST:
+            # The Live Runtime is the paper/live peer driver (doc 01 §7 rule 11),
+            # deferred to Phase 4. No backtest driver is built for those modes.
+            return None
+        market_data, broker = edges
+        if strategy is None:
+            raise ConfigurationError("backtest driver requires an injected strategy")
+        if self._universe is None or self._calendar is None:
+            raise ConfigurationError("backtest driver requires a universe and a calendar")
+        if not isinstance(clock, SimulatedClock):
+            raise ConfigurationError("backtest driver requires a simulated clock")
+        return BacktestingEngine(
+            clock=clock,
+            calendar=self._calendar,
+            market_data=market_data,
+            strategy=strategy,
+            broker=broker,
+            universe=self._universe,
+            base_quantity=self._base_quantity,
+        )
 
     # --- Step 8 -----------------------------------------------------------
     def _wire_cross_cutting_services(

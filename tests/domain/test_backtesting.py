@@ -1,0 +1,136 @@
+"""Headline backtesting-slice tests (docs 01/03/04).
+
+These assert the four properties the vertical slice exists to prove, at the *driver*
+level rather than the clock level: research/production parity is a wiring decision, the
+strategy cannot see the future, decisions and executions are structurally separated, and
+runs are deterministic.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from athena.data.market_data import Bar, InMemoryMarketData
+from athena.domain.backtesting import BacktestingEngine
+from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
+from athena.execution.broker import SimulatedBroker
+from athena.foundation.composition import Application, CompositionRoot
+from athena.foundation.config.loader import MappingConfigLoader
+from athena.foundation.core.clock import SimulatedClock
+from athena.foundation.core.identifiers import Symbol
+
+_SYM = Symbol("INFY")
+_BACKTEST_CONFIG = {
+    "run_mode": "backtest",
+    "environment": "dev",
+    "random_seed": 1,
+    "simulation_start": "2024-01-01T09:15:00+00:00",
+}
+_OPENS = {1: "100", 2: "102", 3: "104"}
+_CLOSES = {1: "150", 2: "160", 3: "170"}
+_CALENDAR = [datetime(2024, 1, day, 15, 30, tzinfo=UTC) for day in (1, 2, 3)]
+
+
+def _bar(day: int) -> Bar:
+    return Bar(
+        symbol=_SYM,
+        session=date(2024, 1, day),
+        open_time=datetime(2024, 1, day, 9, 15, tzinfo=UTC),
+        close_time=datetime(2024, 1, day, 15, 30, tzinfo=UTC),
+        open=Decimal(_OPENS[day]),
+        high=Decimal("999"),
+        low=Decimal("1"),
+        close=Decimal(_CLOSES[day]),
+        volume=1000,
+    )
+
+
+def _market_data() -> InMemoryMarketData:
+    return InMemoryMarketData([_bar(1), _bar(2), _bar(3)])
+
+
+def _build_app(strategy: Strategy) -> Application:
+    data = _market_data()
+    return CompositionRoot(
+        MappingConfigLoader(_BACKTEST_CONFIG),
+        market_data=data,
+        broker=SimulatedBroker(data),
+        strategy=strategy,
+        universe=[_SYM],
+        calendar=_CALENDAR,
+    ).build()
+
+
+def _driver(app: Application) -> BacktestingEngine:
+    assert isinstance(app.driver, BacktestingEngine)
+    return app.driver
+
+
+# --- 1. Parity / mode-is-wiring --------------------------------------------
+def test_backtest_driver_is_purely_a_wiring_decision() -> None:
+    strategy = BuyAndHoldStrategy(_SYM)
+    app = _build_app(strategy)
+    # Handed backtest edges, the root produces a BacktestingEngine on a simulated
+    # clock — no consumer branched on mode to make that happen.
+    assert isinstance(app.driver, BacktestingEngine)
+    assert isinstance(app.clock, SimulatedClock)
+    # The exact strategy instance injected is the one the engine drives.
+    assert app.driver.strategy is strategy
+
+
+def test_foundation_only_application_has_no_driver() -> None:
+    app = CompositionRoot(MappingConfigLoader(_BACKTEST_CONFIG)).build()
+    assert app.driver is None
+
+
+# --- 2. No-lookahead --------------------------------------------------------
+class _RecordingStrategy:
+    """Captures every observation it is handed, so the test can inspect them."""
+
+    def __init__(self) -> None:
+        self.seen: list[Observation] = []
+
+    def evaluate(self, as_of: datetime, observation: Observation) -> Intent:
+        self.seen.append(observation)
+        return Intent(target_weights={})
+
+
+def test_strategy_never_observes_a_future_bar() -> None:
+    strategy = _RecordingStrategy()
+    _driver(_build_app(strategy)).run()
+
+    assert len(strategy.seen) == len(_CALENDAR)
+    for observation in strategy.seen:
+        for bar in observation.bars.values():
+            # A bar is only knowable at its close; nothing dated after the
+            # decision instant may appear in the observation.
+            assert bar.knowledge_time <= observation.as_of
+
+
+def test_observation_at_first_close_excludes_later_sessions() -> None:
+    strategy = _RecordingStrategy()
+    _driver(_build_app(strategy)).run()
+
+    first = strategy.seen[0]
+    assert first.bars[_SYM].session == date(2024, 1, 1)
+
+
+# --- 3. Decision / execution separation ------------------------------------
+def test_order_decided_on_close_fills_at_next_open() -> None:
+    result = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
+
+    # Buy-and-hold buys exactly once: decided at session 1's close, filled at
+    # session 2's OPEN — never at the close price the decision was based on.
+    assert len(result.fills) == 1
+    (fill,) = result.fills
+    assert fill.price == Decimal(_OPENS[2])
+    assert fill.fill_time == datetime(2024, 1, 2, 9, 15, tzinfo=UTC)
+    assert fill.price != Decimal(_CLOSES[1])
+
+
+# --- 4. Determinism ---------------------------------------------------------
+def test_identical_inputs_produce_identical_results() -> None:
+    first = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
+    second = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
+    assert first == second
