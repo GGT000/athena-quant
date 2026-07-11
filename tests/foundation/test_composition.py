@@ -1,0 +1,80 @@
+"""Composition-root tests (doc 09 §4.2): construction is total and validated
+before use, and mode (backtest vs. live) is realised purely by wiring — the same
+root, handed a different config, produces a different clock with no branching in
+any consumer.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from athena.foundation.composition import Application, CompositionRoot
+from athena.foundation.config.loader import MappingConfigLoader
+from athena.foundation.config.models import BROKER_SECRET_REF, RunMode
+from athena.foundation.config.secrets import MappingSecretResolver
+from athena.foundation.core.clock import SimulatedClock, SystemClock
+from athena.foundation.core.errors import ConfigurationError
+from athena.foundation.core.events import InProcessEventBus
+
+_BACKTEST = {
+    "run_mode": "backtest",
+    "environment": "dev",
+    "random_seed": 1,
+    "simulation_start": "2024-01-01T09:15:00+00:00",
+}
+_LIVE = {
+    "run_mode": "live",
+    "environment": "prod",
+    "secret_refs": {BROKER_SECRET_REF: "UPSTOX_TOKEN"},
+}
+
+
+def test_backtest_wires_a_simulated_clock() -> None:
+    app = CompositionRoot(MappingConfigLoader(_BACKTEST)).build()
+    assert isinstance(app, Application)
+    assert app.mode is RunMode.BACKTEST
+    assert isinstance(app.clock, SimulatedClock)
+    assert app.clock.now() == datetime(2024, 1, 1, 9, 15, tzinfo=UTC)
+    assert isinstance(app.event_bus, InProcessEventBus)
+
+
+def test_live_wires_a_system_clock_when_secrets_resolve() -> None:
+    root = CompositionRoot(
+        MappingConfigLoader(_LIVE),
+        secret_resolver=MappingSecretResolver({"UPSTOX_TOKEN": "abc"}),
+    )
+    app = root.build()
+    assert app.mode is RunMode.LIVE
+    assert isinstance(app.clock, SystemClock)
+
+
+def test_mode_is_purely_a_wiring_decision() -> None:
+    # Same construction path, different config -> different injected clock. No
+    # consumer branches on mode; only the wiring differs.
+    backtest = CompositionRoot(MappingConfigLoader(_BACKTEST)).build()
+    live = CompositionRoot(
+        MappingConfigLoader(_LIVE),
+        secret_resolver=MappingSecretResolver({"UPSTOX_TOKEN": "abc"}),
+    ).build()
+    assert type(backtest.clock) is not type(live.clock)
+
+
+def test_live_without_resolver_fails_fast() -> None:
+    with pytest.raises(ConfigurationError):
+        CompositionRoot(MappingConfigLoader(_LIVE)).build()
+
+
+def test_live_with_unresolvable_secret_fails_fast() -> None:
+    root = CompositionRoot(
+        MappingConfigLoader(_LIVE),
+        secret_resolver=MappingSecretResolver({}),  # cannot resolve UPSTOX_TOKEN
+    )
+    with pytest.raises(ConfigurationError):
+        root.build()
+
+
+def test_invalid_config_fails_before_any_construction() -> None:
+    with pytest.raises(ConfigurationError):
+        CompositionRoot(MappingConfigLoader({"run_mode": "turbo"})).build()
