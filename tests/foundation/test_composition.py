@@ -17,6 +17,8 @@ from athena.foundation.config.secrets import MappingSecretResolver
 from athena.foundation.core.clock import SimulatedClock, SystemClock
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import InProcessEventBus
+from athena.foundation.logging.core import LogLevel, RecordingSink, StructuredLogger
+from athena.foundation.monitoring.core import HealthMonitor
 
 _BACKTEST = {
     "run_mode": "backtest",
@@ -38,6 +40,22 @@ def test_backtest_wires_a_simulated_clock() -> None:
     assert isinstance(app.clock, SimulatedClock)
     assert app.clock.now() == datetime(2024, 1, 1, 9, 15, tzinfo=UTC)
     assert isinstance(app.event_bus, InProcessEventBus)
+
+
+def test_cross_cutting_services_are_wired() -> None:
+    app = CompositionRoot(MappingConfigLoader(_BACKTEST)).build()
+    assert isinstance(app.logger, StructuredLogger)
+    assert isinstance(app.health_monitor, HealthMonitor)
+
+
+def test_wired_logger_uses_the_injected_clock() -> None:
+    sink = RecordingSink()
+    app = CompositionRoot(MappingConfigLoader(_BACKTEST), log_sink=sink).build()
+    app.logger.info("startup")
+    assert len(sink.records) == 1
+    # The logger stamps records with the same simulated clock the app runs on.
+    assert sink.records[0].timestamp == app.clock.now()
+    assert sink.records[0].level is LogLevel.INFO
 
 
 def test_live_wires_a_system_clock_when_secrets_resolve() -> None:

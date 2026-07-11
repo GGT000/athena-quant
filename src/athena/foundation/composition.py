@@ -29,6 +29,17 @@ from athena.foundation.core.clock import (
 )
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import EventBus, InProcessEventBus
+from athena.foundation.logging.core import (
+    CorrelationContext,
+    LogSink,
+    NullSink,
+    StructuredLogger,
+)
+from athena.foundation.monitoring.core import (
+    AlertChannel,
+    HealthMonitor,
+    KillSwitchSignal,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,15 +47,17 @@ class Application:
     """The fully-constructed, ready-to-run object graph.
 
     In Phase 0 this holds the foundation spine (validated config, resolved mode,
-    injected clock and event bus). Later phases extend it with the edge adapters,
-    the core pipeline, and the driver — always constructed here, never by the
-    subsystems themselves.
+    injected clock, event bus, logger, and health monitor). Later phases extend
+    it with the edge adapters, the core pipeline, and the driver — always
+    constructed here, never by the subsystems themselves.
     """
 
     config: AthenaConfig
     mode: RunMode
     clock: Clock
     event_bus: EventBus
+    logger: StructuredLogger
+    health_monitor: HealthMonitor
 
 
 class CompositionRoot:
@@ -62,11 +75,17 @@ class CompositionRoot:
         secret_resolver: SecretResolver | None = None,
         clock_sync_monitor: ClockSyncMonitor | None = None,
         event_bus: EventBus | None = None,
+        log_sink: LogSink | None = None,
+        kill_switch: KillSwitchSignal | None = None,
+        alert_channel: AlertChannel | None = None,
     ) -> None:
         self._loader = loader
         self._secret_resolver = secret_resolver
         self._clock_sync_monitor = clock_sync_monitor
         self._event_bus = event_bus
+        self._log_sink = log_sink
+        self._kill_switch = kill_switch
+        self._alert_channel = alert_channel
 
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
@@ -77,8 +96,15 @@ class CompositionRoot:
         self._construct_edges(config, mode)  # step 5 — Phase 1/4
         self._construct_core(config)  # step 6 — Phase 1
         self._construct_driver(config, mode)  # step 7 — Phase 1/4
-        event_bus = self._wire_cross_cutting_services()  # step 8
-        return Application(config=config, mode=mode, clock=clock, event_bus=event_bus)
+        event_bus, logger, health_monitor = self._wire_cross_cutting_services(clock)  # step 8
+        return Application(
+            config=config,
+            mode=mode,
+            clock=clock,
+            event_bus=event_bus,
+            logger=logger,
+            health_monitor=health_monitor,
+        )
 
     # --- Step 1 -----------------------------------------------------------
     def _load_and_validate_config(self) -> AthenaConfig:
@@ -142,7 +168,19 @@ class CompositionRoot:
         """
 
     # --- Step 8 -----------------------------------------------------------
-    def _wire_cross_cutting_services(self) -> EventBus:
-        # Logging correlation context and system-health monitoring are wired here
-        # in later phases; the event bus is the piece that exists in Phase 0.
-        return self._event_bus if self._event_bus is not None else InProcessEventBus()
+    def _wire_cross_cutting_services(
+        self, clock: Clock
+    ) -> tuple[EventBus, StructuredLogger, HealthMonitor]:
+        # The observation/coordination services shared by every subsystem: the
+        # event bus, a structured logger stamping records with the injected clock,
+        # and a system-health monitor holding the signal-only kill-switch and
+        # alert ports. Correlation context is empty at foundation startup; the
+        # driver enriches it per-run via ``logger.with_context`` (doc 09 §6.2).
+        event_bus = self._event_bus if self._event_bus is not None else InProcessEventBus()
+        sink = self._log_sink if self._log_sink is not None else NullSink()
+        logger = StructuredLogger(sink, clock, CorrelationContext())
+        health_monitor = HealthMonitor(
+            kill_switch=self._kill_switch,
+            alert_channel=self._alert_channel,
+        )
+        return event_bus, logger, health_monitor

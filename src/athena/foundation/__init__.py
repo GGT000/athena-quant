@@ -7,10 +7,11 @@ five subsystems of doc 09 §3 map to subpackages:
                    identifiers/value types, error taxonomy (§4).
 - ``config``     — Configuration: typed, validated run parameters and secret
                    references (§5).
-- ``logging``    — Logging (§6). *Layout only in Phase 0.*
-- ``monitoring`` — System-Health Monitoring (§7). *Layout only in Phase 0.*
-- ``database``   — Database Layer / storage contracts (§8). *Layout only in
-                   Phase 0.*
+- ``logging``    — Logging: structured, leveled, correlated observation (§6).
+- ``monitoring`` — System-Health Monitoring: operational health + signal-only
+                   kill-switch (§7).
+- ``database``   — Database Layer: versioned references and storage contracts
+                   (§8).
 
 The most common entry points are re-exported here for convenience.
 """
@@ -30,6 +31,9 @@ from athena.foundation.core import (
     SimulatedClock,
     SystemClock,
 )
+from athena.foundation.database import VersionRef
+from athena.foundation.logging import Logger, LogLevel, StructuredLogger
+from athena.foundation.monitoring import HealthMonitor, HealthStatus
 
 __all__ = [
     "Application",
@@ -38,9 +42,15 @@ __all__ = [
     "Clock",
     "CompositionRoot",
     "ConfigLoader",
+    "HealthMonitor",
+    "HealthStatus",
+    "LogLevel",
+    "Logger",
     "MappingConfigLoader",
     "RunMode",
     "SimulatedClock",
+    "StructuredLogger",
     "SystemClock",
+    "VersionRef",
 ]
 
