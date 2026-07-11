@@ -260,7 +260,7 @@ These encode the foundation's defining property — pure mechanism with strict b
 
 **Still open — deferred to the build phase** (must not alter the contracts/invariants above):
 
-1. **Configuration format and layering** (file formats, environment overlays, how `config/` is structured) and the secret-management mechanism used.
+1. **Configuration layering** (environment overlays, how `config/` is structured) and the secret-management mechanism used. *Resolved (Phase 0): the on-disk file format is TOML, parsed by the standard-library `tomllib` (no third-party dependency, typed scalars/datetimes, consistent with `pyproject.toml`); `TomlConfigLoader` is a thin edge adapter that produces the mapping `MappingConfigLoader` validates, so no validation is duplicated per format. Environment overlays remain deferred.*
 2. **Logging sink(s) and structured format** concrete choices, and log retention.
 3. **Monitoring alerting channels and health-check specifics** (what is checked, how alerts reach a single operator).
 4. **Concrete storage technologies** per store (columnar files / time-series DB / relational / graph / artifact store), chosen against access patterns — shared with docs 02/07 open items.

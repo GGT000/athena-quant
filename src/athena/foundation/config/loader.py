@@ -1,17 +1,21 @@
 """Loading configuration into the typed :class:`AthenaConfig` (doc 09 §5).
 
-The *format* of on-disk configuration (TOML/YAML/env overlays) is a deferred
-build-phase decision (doc 09 §12 item 1). To keep that decision open without
-blocking Phase 0, loading is split: a format-specific step parses bytes into a
+Loading is split into two responsibilities so the on-disk *format* stays a thin,
+replaceable edge (doc 09 §12 item 1): a format-specific step parses bytes into a
 plain mapping, and :class:`MappingConfigLoader` turns that mapping into a
-validated :class:`AthenaConfig`. When a file format is chosen, it becomes a thin
-adapter that produces the mapping this loader already consumes.
+validated :class:`AthenaConfig`. :class:`TomlConfigLoader` is the chosen v1
+file adapter — it reads a TOML file with the standard-library ``tomllib`` and
+delegates all validation to :class:`MappingConfigLoader`, so no validation logic
+is duplicated per format. Choosing TOML keeps configuration dependency-free,
+strongly typed at the parser level, and consistent with ``pyproject.toml``.
 """
 
 from __future__ import annotations
 
+import tomllib
 from collections.abc import Mapping
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from athena.foundation.config.models import AthenaConfig, RunMode
@@ -104,3 +108,33 @@ class MappingConfigLoader:
                 raise ConfigurationError("secret_refs keys and values must be strings")
             refs[key] = value
         return refs
+
+
+class TomlConfigLoader:
+    """Loads an :class:`AthenaConfig` from a TOML file (doc 09 §5, §12 item 1).
+
+    A thin edge adapter: it only turns a file into the mapping that
+    :class:`MappingConfigLoader` already knows how to validate, so all shape and
+    cross-field checks live in exactly one place. TOML is parsed by the standard
+    library ``tomllib`` (no third-party dependency), and native TOML datetimes
+    flow straight through to ``simulation_start``.
+
+    Every failure surfaces as :class:`ConfigurationError` so a missing or
+    malformed file fails at startup's edge rather than deep in the object graph.
+    """
+
+    def __init__(self, path: str | Path) -> None:
+        self._path = Path(path)
+
+    def load(self) -> AthenaConfig:
+        try:
+            raw = self._path.read_bytes()
+        except OSError as exc:
+            raise ConfigurationError(f"could not read config file '{self._path}': {exc}") from exc
+        try:
+            data = tomllib.loads(raw.decode("utf-8"))
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+            raise ConfigurationError(
+                f"config file '{self._path}' is not valid TOML: {exc}"
+            ) from exc
+        return MappingConfigLoader(data).load()

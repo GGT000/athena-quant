@@ -47,3 +47,4 @@ What becomes easier and harder as a result. Follow-on obligations.
 - [ADR-0001](0001-broker-contract-precedes-upstox-adapter.md) — The broker contract is defined and contract-tested before the first (Upstox) adapter.
 - [ADR-0002](0002-toolchain-uv-python312-ruff-mypy-pytest.md) — Toolchain: uv, Python 3.12, ruff, mypy (strict), pytest.
 - [ADR-0003](0003-dependency-injection-hand-wired-composition-root.md) — Dependency injection via a hand-wired composition root (no framework).
+- [ADR-0004](0004-configuration-file-format-toml.md) — Configuration file format: TOML via the standard-library `tomllib`.

@@ -24,6 +24,7 @@ from athena.foundation.config import (
     ConfigLoader,
     MappingConfigLoader,
     RunMode,
+    TomlConfigLoader,
 )
 from athena.foundation.core import (
     AthenaError,
@@ -51,6 +52,7 @@ __all__ = [
     "SimulatedClock",
     "StructuredLogger",
     "SystemClock",
+    "TomlConfigLoader",
     "VersionRef",
 ]
 

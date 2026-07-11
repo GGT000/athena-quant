@@ -4,7 +4,11 @@ secret references, injected — never fetched globally from deep code.
 
 from __future__ import annotations
 
-from athena.foundation.config.loader import ConfigLoader, MappingConfigLoader
+from athena.foundation.config.loader import (
+    ConfigLoader,
+    MappingConfigLoader,
+    TomlConfigLoader,
+)
 from athena.foundation.config.models import (
     BROKER_SECRET_REF,
     AthenaConfig,
@@ -25,4 +29,5 @@ __all__ = [
     "MappingSecretResolver",
     "RunMode",
     "SecretResolver",
+    "TomlConfigLoader",
 ]

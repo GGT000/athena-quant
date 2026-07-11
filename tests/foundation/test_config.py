@@ -5,10 +5,11 @@ loading is total, and secrets resolve by reference.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
-from athena.foundation.config.loader import MappingConfigLoader
+from athena.foundation.config.loader import MappingConfigLoader, TomlConfigLoader
 from athena.foundation.config.models import (
     BROKER_SECRET_REF,
     AthenaConfig,
@@ -151,3 +152,53 @@ def test_env_secret_resolver_reads_environment(
     monkeypatch.delenv("UPSTOX_TOKEN", raising=False)
     with pytest.raises(ConfigurationError):
         EnvSecretResolver().resolve("UPSTOX_TOKEN")
+
+
+def test_toml_loader_builds_backtest_with_native_datetime(tmp_path: Path) -> None:
+    path = tmp_path / "athena.toml"
+    path.write_text(
+        'run_mode = "backtest"\n'
+        'environment = "dev"\n'
+        "random_seed = 7\n"
+        "simulation_start = 2024-01-01T00:00:00+00:00\n",
+        encoding="utf-8",
+    )
+    config = TomlConfigLoader(path).load()
+    assert config.run_mode is RunMode.BACKTEST
+    assert config.simulation_start == _START
+
+
+def test_toml_loader_parses_live_with_secret_refs_table(tmp_path: Path) -> None:
+    path = tmp_path / "athena.toml"
+    path.write_text(
+        'run_mode = "live"\n'
+        'environment = "prod"\n'
+        "\n"
+        "[secret_refs]\n"
+        f'{BROKER_SECRET_REF} = "UPSTOX_TOKEN"\n',
+        encoding="utf-8",
+    )
+    config = TomlConfigLoader(path).load()
+    assert config.run_mode is RunMode.LIVE
+    assert config.secret_refs[BROKER_SECRET_REF] == "UPSTOX_TOKEN"
+
+
+def test_toml_loader_missing_file_fails_fast(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError):
+        TomlConfigLoader(tmp_path / "does_not_exist.toml").load()
+
+
+def test_toml_loader_rejects_malformed_toml(tmp_path: Path) -> None:
+    path = tmp_path / "athena.toml"
+    path.write_text("run_mode = = broken", encoding="utf-8")
+    with pytest.raises(ConfigurationError):
+        TomlConfigLoader(path).load()
+
+
+def test_toml_loader_reuses_mapping_validation(tmp_path: Path) -> None:
+    # An unknown run_mode must be rejected by the same validation the mapping
+    # loader uses — the file adapter adds no parallel validation path.
+    path = tmp_path / "athena.toml"
+    path.write_text('run_mode = "turbo"\nenvironment = "dev"\n', encoding="utf-8")
+    with pytest.raises(ConfigurationError):
+        TomlConfigLoader(path).load()
