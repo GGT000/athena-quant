@@ -5,12 +5,27 @@ See README.md and docs/01_SYSTEM_ARCHITECTURE.md.
 
 from __future__ import annotations
 
-from athena.domain.backtesting import BacktestingEngine, BacktestResult
+from athena.domain.backtesting import (
+    BacktestingEngine,
+    BacktestResult,
+    RejectedTarget,
+)
 from athena.domain.portfolio import (
     PortfolioConstructor,
     PortfolioEngine,
     TargetPortfolio,
     WeightedConstructor,
+)
+from athena.domain.risk import (
+    KillSwitch,
+    MaxPositionValueRule,
+    MaxWeightRule,
+    RiskDecision,
+    RiskEngine,
+    RiskRule,
+    RiskState,
+    RiskVerdict,
+    RuleResult,
 )
 from athena.domain.strategy import (
     BuyAndHoldStrategy,
@@ -24,9 +39,19 @@ __all__ = [
     "BacktestingEngine",
     "BuyAndHoldStrategy",
     "Intent",
+    "KillSwitch",
+    "MaxPositionValueRule",
+    "MaxWeightRule",
     "Observation",
     "PortfolioConstructor",
     "PortfolioEngine",
+    "RejectedTarget",
+    "RiskDecision",
+    "RiskEngine",
+    "RiskRule",
+    "RiskState",
+    "RiskVerdict",
+    "RuleResult",
     "Strategy",
     "TargetPortfolio",
     "WeightedConstructor",

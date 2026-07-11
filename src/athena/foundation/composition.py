@@ -25,6 +25,7 @@ from datetime import datetime
 from athena.data.market_data import MarketDataPort
 from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine
+from athena.domain.risk import RiskEngine
 from athena.domain.strategy import Strategy
 from athena.execution.broker import Broker
 from athena.foundation.config.loader import ConfigLoader
@@ -94,6 +95,7 @@ class CompositionRoot:
         broker: Broker | None = None,
         strategy: Strategy | None = None,
         portfolio: PortfolioEngine | None = None,
+        risk: RiskEngine | None = None,
         universe: Sequence[Symbol] | None = None,
         calendar: Sequence[datetime] | None = None,
     ) -> None:
@@ -108,6 +110,7 @@ class CompositionRoot:
         self._broker = broker
         self._strategy = strategy
         self._portfolio = portfolio
+        self._risk = risk
         self._universe = universe
         self._calendar = calendar
 
@@ -182,13 +185,14 @@ class CompositionRoot:
     # --- Step 6 (Phase 1) -------------------------------------------------
     def _construct_core(
         self, config: AthenaConfig, edges: tuple[MarketDataPort, Broker] | None
-    ) -> tuple[Strategy, PortfolioEngine] | None:
+    ) -> tuple[Strategy, PortfolioEngine, RiskEngine] | None:
         """Construct the mode-agnostic core, injecting the ports from step 5.
 
-        In this slice the core is the injected strategy and Portfolio Engine
-        (Feature Engine and the independent Risk gate land in later Phase-1 work,
-        docs 04-05). Returns ``None`` when there are no edges to drive. The core is
-        identical across modes and never sees which adapters it got.
+        In this slice the core is the injected strategy, Portfolio Engine, and
+        the independent Risk Engine (the Feature Engine lands in later Phase-1
+        work, doc 04). Returns ``None`` when there are no edges to drive. The core
+        is identical across modes and never sees which adapters it got — and the
+        Risk gate is wired in unconditionally, so no run can exist without it.
         """
         if edges is None:
             return None
@@ -196,7 +200,9 @@ class CompositionRoot:
             raise ConfigurationError("backtest core requires an injected strategy")
         if self._portfolio is None:
             raise ConfigurationError("backtest core requires an injected portfolio engine")
-        return (self._strategy, self._portfolio)
+        if self._risk is None:
+            raise ConfigurationError("backtest core requires an injected risk engine")
+        return (self._strategy, self._portfolio, self._risk)
 
     # --- Step 7 (Phase 1/4) ----------------------------------------------
     def _construct_driver(
@@ -205,7 +211,7 @@ class CompositionRoot:
         mode: RunMode,
         clock: Clock,
         edges: tuple[MarketDataPort, Broker] | None,
-        core: tuple[Strategy, PortfolioEngine] | None,
+        core: tuple[Strategy, PortfolioEngine, RiskEngine] | None,
     ) -> BacktestingEngine | None:
         """Construct the driver: the Backtesting Engine (simulated time) or, in
         Phase 4, the Live Runtime (wall-clock time), plus the Execution Engine
@@ -223,7 +229,7 @@ class CompositionRoot:
             # deferred to Phase 4. No backtest driver is built for those modes.
             return None
         market_data, broker = edges
-        strategy, portfolio = core
+        strategy, portfolio, risk = core
         if self._universe is None or self._calendar is None:
             raise ConfigurationError("backtest driver requires a universe and a calendar")
         if not isinstance(clock, SimulatedClock):
@@ -234,6 +240,7 @@ class CompositionRoot:
             market_data=market_data,
             strategy=strategy,
             portfolio=portfolio,
+            risk=risk,
             broker=broker,
             universe=self._universe,
         )

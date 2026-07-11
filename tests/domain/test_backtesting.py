@@ -14,6 +14,7 @@ from decimal import Decimal
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
+from athena.domain.risk import MaxPositionValueRule, RiskEngine
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
 from athena.execution.broker import SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
@@ -55,7 +56,7 @@ def _market_data() -> InMemoryMarketData:
     return InMemoryMarketData([_bar(1), _bar(2), _bar(3)])
 
 
-def _build_app(strategy: Strategy) -> Application:
+def _build_app(strategy: Strategy, risk: RiskEngine | None = None) -> Application:
     data = _market_data()
     return CompositionRoot(
         MappingConfigLoader(_BACKTEST_CONFIG),
@@ -63,6 +64,10 @@ def _build_app(strategy: Strategy) -> Application:
         broker=SimulatedBroker(data),
         strategy=strategy,
         portfolio=PortfolioEngine(capital=_CAPITAL, constructor=WeightedConstructor()),
+        # A permissive (empty-rules) engine by default: still a real gate every
+        # target passes through, but one that approves — so the parity, no-lookahead
+        # and separation tests observe the unguarded routing behaviour.
+        risk=risk if risk is not None else RiskEngine(),
         universe=[_SYM],
         calendar=_CALENDAR,
     ).build()
@@ -142,3 +147,26 @@ def test_identical_inputs_produce_identical_results() -> None:
     first = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
     second = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
     assert first == second
+
+
+# --- 5. Risk gate is unbypassable (doc 05 §5) ------------------------------
+def test_a_rejecting_risk_engine_prevents_every_fill() -> None:
+    # A rule that rejects the 1000-share * 200 target (value 200_000) by capping
+    # per-position value far below it. No approved target ever reaches the broker,
+    # so not one order is submitted and not one fill occurs.
+    guarded = RiskEngine(rules=[MaxPositionValueRule(max_value=Decimal(1))])
+    result = _driver(_build_app(BuyAndHoldStrategy(_SYM), risk=guarded)).run()
+
+    assert result.fills == ()
+
+
+def test_risk_rejection_is_recorded_as_control_flow() -> None:
+    # Rejection is data, not an error: the refusal is captured in the result, with
+    # a reason, rather than raising or vanishing silently (doc 05 §5.4, §7).
+    guarded = RiskEngine(rules=[MaxPositionValueRule(max_value=Decimal(1))])
+    result = _driver(_build_app(BuyAndHoldStrategy(_SYM), risk=guarded)).run()
+
+    assert result.rejections
+    first = result.rejections[0]
+    assert not first.verdict.is_approved
+    assert first.verdict.reasons
