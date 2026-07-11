@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.domain.backtesting import BacktestingEngine
+from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
 from athena.execution.broker import SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
@@ -27,8 +28,12 @@ _BACKTEST_CONFIG = {
     "random_seed": 1,
     "simulation_start": "2024-01-01T09:15:00+00:00",
 }
+# Opens vary (to distinguish a next-open fill from the close it was decided on);
+# closes are held constant so a full-weight target is a constant *share* count —
+# buy-and-hold buys once and does not churn on price alone.
 _OPENS = {1: "100", 2: "102", 3: "104"}
-_CLOSES = {1: "150", 2: "160", 3: "170"}
+_CLOSE = "200"
+_CAPITAL = Decimal(200_000)  # / 200 -> a clean 1000-share target
 _CALENDAR = [datetime(2024, 1, day, 15, 30, tzinfo=UTC) for day in (1, 2, 3)]
 
 
@@ -41,7 +46,7 @@ def _bar(day: int) -> Bar:
         open=Decimal(_OPENS[day]),
         high=Decimal("999"),
         low=Decimal("1"),
-        close=Decimal(_CLOSES[day]),
+        close=Decimal(_CLOSE),
         volume=1000,
     )
 
@@ -57,6 +62,7 @@ def _build_app(strategy: Strategy) -> Application:
         market_data=data,
         broker=SimulatedBroker(data),
         strategy=strategy,
+        portfolio=PortfolioEngine(capital=_CAPITAL, constructor=WeightedConstructor()),
         universe=[_SYM],
         calendar=_CALENDAR,
     ).build()
@@ -120,13 +126,15 @@ def test_observation_at_first_close_excludes_later_sessions() -> None:
 def test_order_decided_on_close_fills_at_next_open() -> None:
     result = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
 
-    # Buy-and-hold buys exactly once: decided at session 1's close, filled at
-    # session 2's OPEN — never at the close price the decision was based on.
+    # Buy-and-hold buys exactly once: the target (1000 shares) is decided at
+    # session 1's close and filled at session 2's OPEN — never at the close price
+    # the decision was based on. Constant closes mean no later rebalance.
     assert len(result.fills) == 1
     (fill,) = result.fills
+    assert fill.quantity == 1000
     assert fill.price == Decimal(_OPENS[2])
     assert fill.fill_time == datetime(2024, 1, 2, 9, 15, tzinfo=UTC)
-    assert fill.price != Decimal(_CLOSES[1])
+    assert fill.price != Decimal(_CLOSE)
 
 
 # --- 4. Determinism ---------------------------------------------------------

@@ -6,6 +6,12 @@ See README.md and docs/01_SYSTEM_ARCHITECTURE.md.
 from __future__ import annotations
 
 from athena.domain.backtesting import BacktestingEngine, BacktestResult
+from athena.domain.portfolio import (
+    PortfolioConstructor,
+    PortfolioEngine,
+    TargetPortfolio,
+    WeightedConstructor,
+)
 from athena.domain.strategy import (
     BuyAndHoldStrategy,
     Intent,
@@ -19,5 +25,9 @@ __all__ = [
     "BuyAndHoldStrategy",
     "Intent",
     "Observation",
+    "PortfolioConstructor",
+    "PortfolioEngine",
     "Strategy",
+    "TargetPortfolio",
+    "WeightedConstructor",
 ]

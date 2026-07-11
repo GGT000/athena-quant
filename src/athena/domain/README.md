@@ -6,5 +6,5 @@ Core domain ring (docs 03/04/05): the stable, abstract trading/research core and
 
 This package's internal module layout is established during **Phase 0 - Foundations & Contracts** (see `docs/99_ROADMAP.md`). Dependencies point inward only (doc 01 §7); nothing here may depend on an outer ring's implementation.
 
-**Present (Phase 1 slice):** `strategy` (the `Strategy` port, `Intent`/`Observation` value types, and `BuyAndHoldStrategy` reference) and `backtesting` (the `BacktestingEngine` driver and `BacktestResult`). Sizing inside the engine is a documented placeholder for the Portfolio Engine (doc 05).
+**Present (Phase 1 slice):** `strategy` (the `Strategy` port, `Intent`/`Observation` value types, and `BuyAndHoldStrategy` reference), `portfolio` (the `PortfolioEngine`, the `PortfolioConstructor` port, `WeightedConstructor` reference, and the `TargetPortfolio` value type — construction *proposes* an absolute target, doc 05), and `backtesting` (the `BacktestingEngine` driver and `BacktestResult`). The independent Risk gate that must sit between proposal and execution (doc 05 §5) is the next slice.
 
