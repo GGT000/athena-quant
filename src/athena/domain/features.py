@@ -158,7 +158,7 @@ class FeatureContext:
                 f"feature read undeclared dependency {feature_id}; declare it to use it"
             )
         self._guard_as_of(as_of)
-        return self._engine._compute(feature_id, symbol, as_of, self._stack)
+        return self._engine.resolve(feature_id, symbol, as_of, self._stack)
 
     def _guard_as_of(self, as_of: datetime) -> None:
         if as_of > self._as_of:
@@ -223,15 +223,24 @@ class FeatureEngine:
 
     def compute(self, feature_id: FeatureId, symbol: Symbol, as_of: datetime) -> FeatureValue:
         """Compute ``feature_id`` for ``symbol`` as-of ``as_of`` (the decision instant ``K``)."""
-        return self._compute(feature_id, symbol, as_of, ())
+        return self.resolve(feature_id, symbol, as_of, ())
 
-    def _compute(
+    def resolve(
         self,
         feature_id: FeatureId,
         symbol: Symbol,
         as_of: datetime,
         stack: tuple[tuple[FeatureId, Symbol], ...],
     ) -> FeatureValue:
+        """The dependency-resolution recursion, carrying the in-progress ``stack``.
+
+        This is the module-internal entry shared by :meth:`compute` (which starts
+        with an empty stack) and :class:`FeatureContext` (which threads the current
+        stack when resolving a declared dependency). It is deliberately public so a
+        co-located :class:`FeatureContext` — one design unit with this engine — need
+        not reach into a private method (doc 01 §7 rule 9). External callers use
+        :meth:`compute`; ``stack`` is an internal cycle-detection detail.
+        """
         key = (feature_id, symbol)
         if key in stack:
             chain = " -> ".join(f"{fid}:{sym}" for fid, sym in (*stack, key))
