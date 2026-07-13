@@ -64,6 +64,19 @@ class StrategyId:
 
 
 @dataclass(frozen=True, slots=True)
+class HypothesisId:
+    """Identifies a research hypothesis in the registry (doc 07 §6)."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", _clean_non_empty(self.value, "HypothesisId"))
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@dataclass(frozen=True, slots=True)
 class Symbol:
     """A tradable-instrument symbol (doc 02).
 

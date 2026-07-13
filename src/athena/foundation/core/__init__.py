@@ -29,6 +29,7 @@ from athena.foundation.core.errors import (
 from athena.foundation.core.events import EventBus, InProcessEventBus
 from athena.foundation.core.identifiers import (
     ExperimentId,
+    HypothesisId,
     RunId,
     StrategyId,
     Symbol,
@@ -45,6 +46,7 @@ __all__ = [
     "DataError",
     "EventBus",
     "ExperimentId",
+    "HypothesisId",
     "InProcessEventBus",
     "RunId",
     "SimulatedClock",
