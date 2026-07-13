@@ -40,6 +40,7 @@ from athena.foundation.core.clock import (
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import EventBus, InProcessEventBus
 from athena.foundation.core.identifiers import Symbol
+from athena.foundation.core.numeric import install_decimal_context
 from athena.foundation.logging.core import (
     CorrelationContext,
     LogSink,
@@ -116,6 +117,7 @@ class CompositionRoot:
 
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
+        install_decimal_context()  # step 0 — pin Decimal precision before any math
         config = self._load_and_validate_config()  # step 1
         mode = config.run_mode  # step 2 — data-driven selection, not a branch
         self._resolve_secrets(config, mode)  # step 3

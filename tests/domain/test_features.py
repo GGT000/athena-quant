@@ -9,7 +9,7 @@ reads). Reference features are exercised on hand-computable fixtures.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, getcontext, localcontext
 
 import pytest
 
@@ -28,6 +28,7 @@ from athena.domain.features import (
 )
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import Symbol
+from athena.foundation.core.numeric import DECIMAL_PRECISION, install_decimal_context
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")
@@ -141,6 +142,25 @@ def test_volatility_needs_enough_returns() -> None:
 def test_volatility_rejects_tiny_window() -> None:
     with pytest.raises(ContractViolation):
         RollingVolatility(window=1)
+
+
+def test_volatility_is_deterministic_under_the_pinned_context() -> None:
+    # Returns 0.10 then 0.20 -> variance 0.005, whose sqrt is irrational: the
+    # ambient decimal precision decides its digits. Under the pinned context the
+    # result is fixed; a rogue lower precision would round it differently, which is
+    # exactly the reproducibility hole the pin closes (doc 03 §5).
+    vol = RollingVolatility(window=2)
+    engine = _engine(
+        _bar(_A, 1, "100"), _bar(_A, 2, "110"), _bar(_A, 3, "132"), features=(vol,)
+    )
+    install_decimal_context()
+    pinned = engine.compute(vol.feature_id, _A, _close_at(3)).require()
+    assert pinned == Decimal("0.005").sqrt()  # the 28-digit canonical value
+    with localcontext() as ctx:
+        ctx.prec = 6  # a dependency quietly narrows precision
+        low_precision = engine.compute(vol.feature_id, _A, _close_at(3)).require()
+    assert low_precision != pinned  # the pin is load-bearing, not cosmetic
+    assert getcontext().prec == DECIMAL_PRECISION  # scoped change did not leak
 
 
 # --- No-lookahead property --------------------------------------------------
