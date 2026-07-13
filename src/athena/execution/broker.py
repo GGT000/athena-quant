@@ -16,22 +16,23 @@ the decision/execution separation impossible to violate by accident.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-from enum import StrEnum
 from typing import Protocol
 
 from athena.data.market_data import MarketDataPort
+from athena.execution.costs import (
+    CostBreakdown,
+    CostModel,
+    NoSlippage,
+    SlippageModel,
+    ZeroCostModel,
+)
+from athena.execution.primitives import OrderSide as OrderSide
+from athena.execution.primitives import Segment
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import Symbol
-
-
-class OrderSide(StrEnum):
-    """Direction of an order."""
-
-    BUY = "buy"
-    SELL = "sell"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,13 +54,20 @@ class Order:
 
 @dataclass(frozen=True, slots=True)
 class Fill:
-    """The record of an order executing at a price and time."""
+    """The record of an order executing at a price and time.
+
+    ``charges`` is the itemised statutory cost of the fill (doc 03 §8) — the full
+    economic record, not just the traded price. It defaults to a frictionless
+    breakdown so a fill can be constructed in isolation, but the simulated (and,
+    later, the real) broker always stamps the computed charges.
+    """
 
     symbol: Symbol
     side: OrderSide
     quantity: int
     price: Decimal
     fill_time: datetime
+    charges: CostBreakdown = field(default_factory=CostBreakdown.zero)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,21 +95,36 @@ class SimulatedBroker:
 
     Holds a :class:`MarketDataPort` to price fills. Each pending order fills at the
     first session open strictly after it was submitted, once that open has been
-    reached (``open_time <= as_of``). Slippage is a fixed number of basis points
-    applied against the trade direction — buys fill above, sells below the opening
-    print — which is deterministic and makes robustness stress-testing trivial
-    (doc 03 §13). A volume/volatility-scaled model is a designed-for fast-follow
-    behind this same adapter.
+    reached (``open_time <= as_of``). The fill's price comes from an injected
+    :class:`SlippageModel` and its statutory :class:`CostBreakdown` from an injected
+    :class:`CostModel`, so this adapter owns *realistic fill/cost simulation*
+    (doc 01 §4.10) while the models themselves stay pluggable and versioned. The
+    ``segment`` fixes which charge schedule applies; v1 is delivery, and per-order
+    segments are the intraday fast-follow.
+
+    Defaults are frictionless (:class:`NoSlippage`, :class:`ZeroCostModel`) so a
+    broker can be constructed bare for tests that isolate the fill *timing*; a
+    realistic run injects a fixed-bps slippage and the statutory cost model.
     """
 
-    _BPS = Decimal(10_000)
-
-    def __init__(self, market_data: MarketDataPort, *, slippage_bps: Decimal = Decimal(0)) -> None:
-        if slippage_bps < 0:
-            raise ContractViolation("slippage_bps must be non-negative")
+    def __init__(
+        self,
+        market_data: MarketDataPort,
+        *,
+        slippage: SlippageModel | None = None,
+        costs: CostModel | None = None,
+        segment: Segment = Segment.DELIVERY,
+    ) -> None:
         self._market_data = market_data
-        self._slippage_bps = slippage_bps
+        self._slippage: SlippageModel = slippage if slippage is not None else NoSlippage()
+        self._costs: CostModel = costs if costs is not None else ZeroCostModel()
+        self._segment = segment
         self._pending: list[_PendingOrder] = []
+
+    @property
+    def cost_model_version(self) -> str:
+        """The version of the wired cost model, for the run record (doc 03 §10)."""
+        return self._costs.version
 
     def submit(self, order: Order, submitted_at: datetime) -> None:
         self._pending.append(_PendingOrder(order=order, submitted_at=submitted_at))
@@ -115,18 +138,22 @@ class SimulatedBroker:
                 # No fill opportunity has been reached yet; keep waiting.
                 still_pending.append(entry)
                 continue
+            side = entry.order.side
+            quantity = entry.order.quantity
+            price = self._slippage.fill_price(side=side, reference=quote.price)
+            # Charges are levied on the actually-executed value (post-slippage).
+            charges = self._costs.charge(
+                side=side, segment=self._segment, price=price, quantity=quantity
+            )
             fills.append(
                 Fill(
                     symbol=entry.order.symbol,
-                    side=entry.order.side,
-                    quantity=entry.order.quantity,
-                    price=self._apply_slippage(entry.order.side, quote.price),
+                    side=side,
+                    quantity=quantity,
+                    price=price,
                     fill_time=quote.at,
+                    charges=charges,
                 )
             )
         self._pending = still_pending
         return fills
-
-    def _apply_slippage(self, side: OrderSide, reference: Decimal) -> Decimal:
-        adjustment = reference * self._slippage_bps / self._BPS
-        return reference + adjustment if side is OrderSide.BUY else reference - adjustment

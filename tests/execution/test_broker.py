@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.execution.broker import Fill, Order, OrderSide, SimulatedBroker
+from athena.execution.costs import FixedBpsSlippage, Segment, StatutoryCostModel
 from athena.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
@@ -90,12 +91,39 @@ def test_slippage_moves_buys_up_and_sells_down() -> None:
     submitted = datetime(2024, 1, 1, 15, 30, tzinfo=UTC)
     reached = datetime(2024, 1, 2, 15, 30, tzinfo=UTC)
 
-    buy_broker = SimulatedBroker(data, slippage_bps=Decimal(100))  # 1%
+    buy_broker = SimulatedBroker(data, slippage=FixedBpsSlippage(Decimal(100)))  # 1%
     buy_broker.submit(Order(_SYM, OrderSide.BUY, 1), submitted_at=submitted)
     (buy_fill,) = list(buy_broker.execute_pending(as_of=reached))
     assert buy_fill.price == Decimal("103.02")  # 102 * 1.01
 
-    sell_broker = SimulatedBroker(data, slippage_bps=Decimal(100))
+    sell_broker = SimulatedBroker(data, slippage=FixedBpsSlippage(Decimal(100)))
     sell_broker.submit(Order(_SYM, OrderSide.SELL, 1), submitted_at=submitted)
     (sell_fill,) = list(sell_broker.execute_pending(as_of=reached))
     assert sell_fill.price == Decimal("100.98")  # 102 * 0.99
+
+
+def test_default_broker_is_frictionless() -> None:
+    # With no models injected the broker fills at the reference open with zero
+    # charges — the isolate-the-timing baseline.
+    broker = SimulatedBroker(_data())
+    broker.submit(
+        Order(_SYM, OrderSide.BUY, 10),
+        submitted_at=datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
+    )
+    (fill,) = list(broker.execute_pending(as_of=datetime(2024, 1, 2, 15, 30, tzinfo=UTC)))
+    assert fill.price == Decimal("102")
+    assert fill.charges.total == Decimal(0)
+
+
+def test_statutory_costs_are_stamped_on_the_fill() -> None:
+    # A realistic broker levies non-zero statutory charges on the executed value,
+    # recorded on the fill itself (doc 03 §8).
+    broker = SimulatedBroker(_data(), costs=StatutoryCostModel(), segment=Segment.DELIVERY)
+    broker.submit(
+        Order(_SYM, OrderSide.BUY, 100),
+        submitted_at=datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
+    )
+    (fill,) = list(broker.execute_pending(as_of=datetime(2024, 1, 2, 15, 30, tzinfo=UTC)))
+    # Turnover 100 * 102 = 10_200; delivery STT is 0.1% -> 10.2, so total > 0.
+    assert fill.charges.securities_transaction_tax == Decimal("10.2000")
+    assert fill.charges.total > Decimal(0)
