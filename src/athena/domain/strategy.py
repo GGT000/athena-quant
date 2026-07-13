@@ -14,13 +14,14 @@ instant ``K`` by the engine — so it *cannot* express a query that reads the fu
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
 from athena.data.market_data import Bar
+from athena.domain.features import FeatureEngine, FeatureId
 from athena.foundation.core.identifiers import Symbol
 
 
@@ -72,3 +73,43 @@ class BuyAndHoldStrategy:
 
     def evaluate(self, as_of: datetime, observation: Observation) -> Intent:
         return Intent(target_weights={self._symbol: Decimal(1)})
+
+
+class FeatureThresholdStrategy:
+    """An equal-weight long strategy driven by a single feature (doc 04 §4, §8).
+
+    The first reference strategy that consumes the Feature Engine: for each
+    instrument in its declared universe it asks the injected :class:`FeatureEngine`
+    for ``feature_id`` as-of the decision instant ``K`` and takes an equal-weight
+    long position in every instrument whose value exceeds ``threshold``. It never
+    computes features itself (doc 04 §5.4) and emits only relative intent — the
+    weights are equal and unitless, never capital or shares (doc 04 §6).
+
+    Instruments with insufficient feature data are simply not selected — the
+    defined insufficient-data state flows through as "no position", never a
+    fabricated signal (doc 04 §10).
+    """
+
+    def __init__(
+        self,
+        *,
+        engine: FeatureEngine,
+        feature_id: FeatureId,
+        universe: Sequence[Symbol],
+        threshold: Decimal = Decimal(0),
+    ) -> None:
+        self._engine = engine
+        self._feature_id = feature_id
+        self._universe = tuple(universe)
+        self._threshold = threshold
+
+    def evaluate(self, as_of: datetime, observation: Observation) -> Intent:
+        selected = [
+            symbol
+            for symbol in self._universe
+            if (value := self._engine.compute(self._feature_id, symbol, as_of)).is_sufficient
+            and value.require() > self._threshold
+        ]
+        weight = Decimal(1)
+        return Intent(target_weights={symbol: weight for symbol in selected})
+

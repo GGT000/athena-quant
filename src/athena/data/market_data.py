@@ -7,15 +7,16 @@ knowable by ``K`` (doc 02 §4). The Backtesting Engine binds ``K`` to its simula
 the future — the contract simply does not permit it. Defaulting to "latest" is the
 lookahead trap, so there is no latest-without-as-of research affordance here.
 
-Only the minimum needed by the Phase-1 backtesting slice is defined: daily bars, a
-point-in-time lookup, and a next-open lookup for the fill-at-next-open convention. The
-full Data Engine (instrument master, corporate actions, calendar, multi-provider
-reconciliation — doc 02 §5) is deferred; this port is the stable shape they will serve.
+Only the minimum needed by the Phase-1 research core is defined: daily bars, a
+point-in-time lookup, a point-in-time history window (for the Feature Engine), and a
+next-open lookup for the fill-at-next-open convention. The full Data Engine (instrument
+master, corporate actions, calendar, multi-provider reconciliation — doc 02 §5) is
+deferred; this port is the stable shape they will serve.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -108,6 +109,17 @@ class MarketDataPort(Protocol):
         """
         ...
 
+    def history_as_of(self, symbol: Symbol, as_of: datetime) -> Sequence[Bar]:
+        """Every bar for ``symbol`` knowable at ``as_of``, in ascending session order.
+
+        The point-in-time *window* query the Feature Engine needs to compute
+        rolling statistics (moving averages, volatility, momentum) without ever
+        seeing a bar whose ``knowledge_time`` exceeds ``as_of``. The last element,
+        when present, equals :meth:`bar_as_of`. An empty sequence means nothing is
+        knowable yet — features must treat that as insufficient data, never fill it.
+        """
+        ...
+
     def first_open_after(self, symbol: Symbol, moment: datetime) -> ExecutionQuote | None:
         """The opening print of the first session that opens strictly after ``moment``.
 
@@ -146,6 +158,16 @@ class InMemoryMarketData:
             else:
                 break
         return latest
+
+    def history_as_of(self, symbol: Symbol, as_of: datetime) -> Sequence[Bar]:
+        _require_aware(as_of, "as_of")
+        knowable: list[Bar] = []
+        for bar in self._by_symbol.get(symbol, ()):
+            if bar.knowledge_time <= as_of:
+                knowable.append(bar)  # session-sorted, so this stays ascending
+            else:
+                break
+        return tuple(knowable)
 
     def first_open_after(self, symbol: Symbol, moment: datetime) -> ExecutionQuote | None:
         _require_aware(moment, "moment")

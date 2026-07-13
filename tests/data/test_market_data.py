@@ -81,6 +81,31 @@ def test_first_open_after_is_none_past_the_last_session() -> None:
     assert data.first_open_after(_SYM, datetime(2024, 1, 3, 15, 30, tzinfo=UTC)) is None
 
 
+def test_history_as_of_returns_only_knowable_bars_ascending() -> None:
+    data = _series()
+    # At close of session 2, sessions 1 and 2 are knowable, in ascending order.
+    history = data.history_as_of(_SYM, datetime(2024, 1, 2, 15, 30, tzinfo=UTC))
+    assert [bar.session for bar in history] == [date(2024, 1, 1), date(2024, 1, 2)]
+
+
+def test_history_as_of_last_element_matches_bar_as_of() -> None:
+    data = _series()
+    as_of = datetime(2024, 1, 3, 15, 30, tzinfo=UTC)
+    history = data.history_as_of(_SYM, as_of)
+    assert history[-1] == data.bar_as_of(_SYM, as_of)
+
+
+def test_history_as_of_is_empty_before_any_data() -> None:
+    data = _series()
+    assert data.history_as_of(_SYM, datetime(2023, 12, 31, tzinfo=UTC)) == ()
+
+
+def test_history_as_of_rejects_naive_datetime() -> None:
+    data = _series()
+    with pytest.raises(ContractViolation):
+        data.history_as_of(_SYM, datetime(2024, 1, 2, 16))  # noqa: DTZ001 — intentional
+
+
 def test_naive_datetime_is_rejected() -> None:
     data = _series()
     with pytest.raises(ContractViolation):
