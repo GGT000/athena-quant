@@ -8,6 +8,7 @@ runs are deterministic.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -18,11 +19,11 @@ from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
 from athena.domain.risk import MaxPositionValueRule, RiskEngine
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
-from athena.execution.broker import SimulatedBroker
+from athena.execution.broker import Fill, Order, OrderSide, SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
 from athena.foundation.config.loader import MappingConfigLoader
 from athena.foundation.core.clock import SimulatedClock
-from athena.foundation.core.errors import ConfigurationError
+from athena.foundation.core.errors import ConfigurationError, ContractViolation
 from athena.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
@@ -183,3 +184,71 @@ def test_risk_rejection_is_recorded_as_control_flow() -> None:
     first = result.rejections[0]
     assert not first.verdict.is_approved
     assert first.verdict.reasons
+
+
+# --- 6. Unfilled orders are surfaced, not silently dropped -----------------
+class _LateEntryStrategy:
+    """Targets full weight only at the final decision instant, so the routed order
+    has no next session open to fill against."""
+
+    def __init__(self, symbol: Symbol, last: datetime) -> None:
+        self._symbol = symbol
+        self._last = last
+
+    def evaluate(self, as_of: datetime, observation: Observation) -> Intent:
+        if as_of == self._last:
+            return Intent(target_weights={self._symbol: Decimal(1)})
+        return Intent(target_weights={})
+
+
+def test_order_routed_at_the_final_close_is_surfaced_as_unfilled() -> None:
+    strategy = _LateEntryStrategy(_SYM, _CALENDAR[-1])
+    result = _driver(_build_app(strategy)).run()
+
+    # The order is decided at the last close; there is no later open to fill it, so
+    # it never fills — but it is recorded as unfilled rather than discarded.
+    assert result.fills == ()
+    assert len(result.unfilled_orders) == 1
+    order = result.unfilled_orders[0]
+    assert order.symbol == _SYM
+    assert order.side is OrderSide.BUY
+    assert order.quantity == 1000
+
+
+# --- 7. Settlement invariant is enforced, not merely assumed ---------------
+class _NeverFillingBroker:
+    """A broker that accepts orders but never fills them — used to prove the engine
+    asserts, rather than trusts, that fills settle between decisions."""
+
+    def __init__(self) -> None:
+        self._orders: list[Order] = []
+
+    def submit(self, order: Order, submitted_at: datetime) -> None:
+        self._orders.append(order)
+
+    def execute_pending(self, as_of: datetime) -> Sequence[Fill]:
+        return ()
+
+    def has_pending(self) -> bool:
+        return bool(self._orders)
+
+    def unfilled(self) -> Sequence[Order]:
+        return tuple(self._orders)
+
+
+def test_unsettled_order_across_decisions_is_a_contract_violation() -> None:
+    # If a broker leaves an order pending across two decision instants, ``positions``
+    # would be stale and ``_route`` could emit a duplicate order. The engine refuses
+    # to proceed rather than silently double a position.
+    engine = BacktestingEngine(
+        clock=SimulatedClock(_CALENDAR[0]),
+        calendar=_CALENDAR,
+        market_data=_market_data(),
+        strategy=BuyAndHoldStrategy(_SYM),
+        portfolio=PortfolioEngine(capital=_CAPITAL, constructor=WeightedConstructor()),
+        risk=RiskEngine(),
+        broker=_NeverFillingBroker(),
+        universe=[_SYM],
+    )
+    with pytest.raises(ContractViolation):
+        engine.run()

@@ -81,13 +81,20 @@ class Broker(Protocol):
 
     ``submit`` accepts an order for execution; ``execute_pending`` advances the
     simulation to ``as_of`` and returns any fills that have become feasible by
-    then. A real broker adapter realises the same shape by placing orders on the
-    venue and polling for fills; the port hides which world it is.
+    then. ``has_pending`` reports whether any accepted order has not yet filled,
+    and ``unfilled`` returns those orders — so a driver can both assert its
+    settlement invariants and surface orders that never filled, rather than let
+    them vanish. A real broker adapter realises the same shape by placing orders on
+    the venue and polling for fills; the port hides which world it is.
     """
 
     def submit(self, order: Order, submitted_at: datetime) -> None: ...
 
     def execute_pending(self, as_of: datetime) -> Sequence[Fill]: ...
+
+    def has_pending(self) -> bool: ...
+
+    def unfilled(self) -> Sequence[Order]: ...
 
 
 class SimulatedBroker:
@@ -135,6 +142,9 @@ class SimulatedBroker:
         self._pending.append(_PendingOrder(order=order, submitted_at=submitted_at))
 
     def execute_pending(self, as_of: datetime) -> Sequence[Fill]:
+        # Fills are returned in submission order (pending orders are iterated in the
+        # order they were accepted), so tests and Analytics can rely on a stable,
+        # deterministic ordering rather than price priority.
         fills: list[Fill] = []
         still_pending: list[_PendingOrder] = []
         for entry in self._pending:
@@ -162,3 +172,16 @@ class SimulatedBroker:
             )
         self._pending = still_pending
         return fills
+
+    def has_pending(self) -> bool:
+        """Whether any accepted order has not yet filled."""
+        return bool(self._pending)
+
+    def unfilled(self) -> Sequence[Order]:
+        """The orders accepted but never filled, in submission order.
+
+        A backtest whose calendar ends before an order's next-open opportunity
+        leaves that order here. Surfacing it keeps "you tried to trade but the run
+        ended first" an explicit outcome rather than a silently discarded intent.
+        """
+        return tuple(entry.order for entry in self._pending)

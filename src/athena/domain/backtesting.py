@@ -36,6 +36,7 @@ from athena.domain.risk import RiskEngine, RiskState, RiskVerdict
 from athena.domain.strategy import Observation, Strategy
 from athena.execution.broker import Broker, Fill, Order, OrderSide
 from athena.foundation.core.clock import SimulatedClock
+from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import Symbol
 
 
@@ -51,13 +52,17 @@ class RejectedTarget:
 class BacktestResult:
     """The outcome of a single deterministic backtest run.
 
-    Records both outcomes (doc 05 §7): the ``fills`` that occurred and the
-    ``rejections`` where the Risk Engine refused a proposed target — a risk
-    rejection is data, not an error, so it belongs in the honest result.
+    Records every outcome honestly (doc 05 §7): the ``fills`` that occurred, the
+    ``rejections`` where the Risk Engine refused a proposed target (a risk
+    rejection is data, not an error), and the ``unfilled_orders`` that were routed
+    but never filled before the calendar ended — an order submitted after the last
+    session has no next-open to fill against, and that is an explicit result, not a
+    silently discarded intent.
     """
 
     fills: Sequence[Fill]
     rejections: Sequence[RejectedTarget] = ()
+    unfilled_orders: Sequence[Order] = ()
 
 
 class BacktestingEngine:
@@ -98,6 +103,17 @@ class BacktestingEngine:
             for fill in self._broker.execute_pending(as_of=k):
                 fills.append(fill)
                 self._apply_fill(positions, fill)
+            # Settlement invariant (doc 03 §4.2): under decide-on-close /
+            # fill-at-next-open, every order routed at a prior decision instant has
+            # a next-open strictly before this close, so it has just settled above.
+            # Assert it rather than trust it: a future fill convention that left an
+            # order pending across two decisions would make ``positions`` stale and
+            # ``_route`` emit a duplicate order (an accidental 2x position).
+            if self._broker.has_pending():
+                raise ContractViolation(
+                    "broker has unsettled orders at a decision instant; the "
+                    "decide-on-close / fill-at-next-open invariant is violated"
+                )
             observation = self._observe(k)
             intent = self.strategy.evaluate(k, observation)
             prices = {symbol: bar.close for symbol, bar in observation.bars.items()}
@@ -112,7 +128,13 @@ class BacktestingEngine:
                 # Rejection is normal control flow: the target is not taken, and
                 # the refusal is recorded (doc 05 §5.4).
                 rejections.append(RejectedTarget(as_of=k, verdict=verdict))
-        return BacktestResult(fills=tuple(fills), rejections=tuple(rejections))
+        # Orders routed at the final close have no next-open to fill against; they
+        # are surfaced, not silently dropped.
+        return BacktestResult(
+            fills=tuple(fills),
+            rejections=tuple(rejections),
+            unfilled_orders=tuple(self._broker.unfilled()),
+        )
 
     def _observe(self, as_of: datetime) -> Observation:
         # Only what is knowable at K enters the observation — the anti-lookahead
@@ -129,9 +151,10 @@ class BacktestingEngine:
     ) -> None:
         # Diff the proposed target against current holdings into orders. Iterating a
         # sorted union of held and targeted symbols keeps order generation
-        # deterministic. This relies on the decide-on-close / fill-at-next-open
-        # invariant: a decision's fill settles before the next decision, so
-        # ``positions`` is never stale when the next target is computed.
+        # deterministic. ``positions`` is never stale here: the settlement invariant
+        # is asserted at the top of each decision step in ``run`` (no order may be
+        # pending when the next target is computed), so a prior decision's fill has
+        # always settled into ``positions`` before this diff runs.
         symbols = sorted(
             set(target.quantities) | set(positions), key=lambda symbol: symbol.value
         )
