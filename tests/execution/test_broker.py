@@ -127,3 +127,21 @@ def test_statutory_costs_are_stamped_on_the_fill() -> None:
     # Turnover 100 * 102 = 10_200; delivery STT is 0.1% -> 10.2, so total > 0.
     assert fill.charges.securities_transaction_tax == Decimal("10.2000")
     assert fill.charges.total > Decimal(0)
+
+
+def test_broker_exposes_both_model_versions_for_the_run_record() -> None:
+    # The run record captures which slippage *and* cost model produced fills, so a
+    # backtest's cost assumptions are reproducible and named (doc 03 §10, §13).
+    broker = SimulatedBroker(
+        _data(),
+        slippage=FixedBpsSlippage(Decimal(5)),
+        costs=StatutoryCostModel(),
+        segment=Segment.DELIVERY,
+    )
+    assert broker.slippage_version == "fixed-bps/5/1.0"
+    assert broker.cost_model_version == "nse-cash-equity/2024.1"
+
+
+def test_default_broker_reports_frictionless_versions() -> None:
+    broker = SimulatedBroker(_data())
+    assert broker.slippage_version == "no-slippage/1.0"

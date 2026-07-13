@@ -82,8 +82,14 @@ class SlippageModel(Protocol):
 
     Buys should fill at or above, and sells at or below, the reference — slippage
     always works against the trade. Implementations must be deterministic so that
-    robustness stress-testing (re-running at elevated slippage) is trivial.
+    robustness stress-testing (re-running at elevated slippage) is trivial. Like the
+    :class:`CostModel`, the model is *versioned*: the run record captures which
+    slippage produced a fill, so "was this edge robust to realistic costs?" can be
+    answered against a named, reproducible assumption (doc 03 §13).
     """
+
+    @property
+    def version(self) -> str: ...
 
     def fill_price(self, *, side: OrderSide, reference: Decimal) -> Decimal: ...
 
@@ -94,6 +100,10 @@ class NoSlippage:
     For isolating other effects in tests and as an explicit opt-in baseline only —
     a realistic run never assumes zero slippage (doc 03 §8).
     """
+
+    @property
+    def version(self) -> str:
+        return "no-slippage/1.0"
 
     def fill_price(self, *, side: OrderSide, reference: Decimal) -> Decimal:
         return reference
@@ -115,6 +125,12 @@ class FixedBpsSlippage:
     @property
     def bps(self) -> Decimal:
         return self._bps
+
+    @property
+    def version(self) -> str:
+        # The bps is part of the identity: two fixed-bps models at different rates
+        # are different assumptions, and the record must tell them apart.
+        return f"fixed-bps/{self._bps}/1.0"
 
     def fill_price(self, *, side: OrderSide, reference: Decimal) -> Decimal:
         adjustment = reference * self._bps / _BPS_DIVISOR

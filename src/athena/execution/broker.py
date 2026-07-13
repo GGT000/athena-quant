@@ -126,6 +126,11 @@ class SimulatedBroker:
         """The version of the wired cost model, for the run record (doc 03 §10)."""
         return self._costs.version
 
+    @property
+    def slippage_version(self) -> str:
+        """The version of the wired slippage model, for the run record (doc 03 §13)."""
+        return self._slippage.version
+
     def submit(self, order: Order, submitted_at: datetime) -> None:
         self._pending.append(_PendingOrder(order=order, submitted_at=submitted_at))
 

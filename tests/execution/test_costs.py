@@ -52,6 +52,14 @@ def test_zero_bps_is_frictionless_but_explicit() -> None:
     assert model.fill_price(side=OrderSide.BUY, reference=Decimal("100")) == Decimal("100")
 
 
+def test_slippage_models_carry_a_version_for_the_run_record() -> None:
+    # The run record must be able to name which slippage produced a fill (doc 03
+    # §13); the bps is part of a fixed-bps model's identity.
+    assert NoSlippage().version == "no-slippage/1.0"
+    assert FixedBpsSlippage(Decimal(5)).version == "fixed-bps/5/1.0"
+    assert FixedBpsSlippage(Decimal(5)).version != FixedBpsSlippage(Decimal(10)).version
+
+
 # --- Zero cost model --------------------------------------------------------
 def test_zero_cost_model_charges_nothing() -> None:
     model = ZeroCostModel()
