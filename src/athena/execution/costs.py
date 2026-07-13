@@ -54,7 +54,11 @@ class TaxTreatment(StrEnum):
     INTRADAY = "intraday"
 
 
-# The equity long-term capital-gains threshold: held for *more than* 12 months.
+# The equity long-term capital-gains threshold. The statutory rule (Section 112A)
+# is "held for *more than 12 calendar months*"; 365 days is a deliberate proxy for
+# it that ignores leap years and month-boundary edge cases. It is exact enough for
+# cost/return estimation here and is refined when Analytics (doc 11) reconciles
+# realized gains against the actual tax rule.
 _LTCG_THRESHOLD_DAYS = 365
 
 
@@ -62,9 +66,12 @@ def classify_gain(segment: Segment, holding_days: int | None) -> TaxTreatment:
     """Classify a realized gain for tax purposes (doc 03 §8, consumed by doc 11).
 
     Intraday trades are speculative income regardless of duration. Delivery trades
-    require a holding period: strictly more than 365 days is long-term, otherwise
-    short-term. A missing holding period for a delivery trade is a contract
-    violation, not a silent default — the caller must know how long it held.
+    require a holding period: strictly more than :data:`_LTCG_THRESHOLD_DAYS` is
+    long-term, otherwise short-term. That 365-day boundary is a *proxy* for the
+    statutory "more than 12 calendar months" (Section 112A) — close but not exact
+    at leap-year and month boundaries, to be refined in Analytics (doc 11). A
+    missing holding period for a delivery trade is a contract violation, not a
+    silent default — the caller must know how long it held.
     """
     if segment is Segment.INTRADAY:
         return TaxTreatment.INTRADAY

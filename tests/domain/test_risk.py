@@ -135,6 +135,20 @@ def test_tripped_kill_switch_rejects_before_any_rule_runs() -> None:
     assert "daily loss limit breached" in verdict.reasons[0]
 
 
+def test_no_rules_plus_tripped_switch_still_rejects() -> None:
+    # The composition an operator is most likely to misread as "no rules -> no
+    # gate": a permissive engine with *no* rules must still reject while its
+    # kill-switch is tripped. The switch is belt-and-braces, independent of rules.
+    switch = KillSwitch()
+    switch.trip("manual halt")
+    engine = RiskEngine(rules=(), kill_switch=switch)
+    verdict = engine.evaluate(_target(AAA=10), _state(AAA="100"))
+    assert verdict.decision is RiskDecision.REJECT
+    # And with the switch reset, the same empty engine approves again.
+    switch.reset()
+    assert engine.evaluate(_target(AAA=10), _state(AAA="100")).is_approved
+
+
 def test_kill_switch_preserves_first_reason() -> None:
     switch = KillSwitch()
     switch.trip("root cause")

@@ -68,7 +68,10 @@ class WeightedConstructor:
     that fraction of ``capital``, and the notional is converted to a whole number
     of shares (rounded *down* to a ``lot_size`` multiple, so a target never
     over-commits capital). Non-positive weights and names without an as-of price
-    are skipped — the latter fails safe rather than sizing against a guessed price.
+    are skipped — the latter fails safe rather than sizing against a guessed price
+    — and the *surviving* names are re-normalised to sum to one among themselves.
+    An unpriced name therefore shrinks the effective universe: if intent is
+    ``{A: 1, B: 1}`` but only A is priced, A receives 100% of capital, not 50%.
     Long-only by construction; short intent is a designed-for extension.
     """
 
