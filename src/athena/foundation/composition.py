@@ -118,6 +118,7 @@ class CompositionRoot:
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
         install_decimal_context()  # step 0 — pin Decimal precision before any math
+        self._validate_research_wiring()  # fail loud on partial wiring, before anything
         config = self._load_and_validate_config()  # step 1
         mode = config.run_mode  # step 2 — data-driven selection, not a branch
         self._resolve_secrets(config, mode)  # step 3
@@ -134,6 +135,38 @@ class CompositionRoot:
             logger=logger,
             health_monitor=health_monitor,
             driver=driver,
+        )
+
+    # --- Wiring coherence -------------------------------------------------
+    def _validate_research_wiring(self) -> None:
+        """Reject a half-wired research pipeline before anything constructs.
+
+        The research pipeline (edges + core + driver inputs) is one coherent unit:
+        a market-data provider and a broker, a strategy, a Portfolio Engine and a
+        Risk Engine, and the universe + calendar that bound a run. Either *none* of
+        these are injected (the foundation-only application) or *all* of them are.
+        A partial set — say a market-data provider but no broker — would otherwise
+        collapse silently to ``driver=None``, contradicting the composition-root
+        ethos that construction is total and validated before the first tick
+        (doc 09 §4.2). Missing pieces are named so the mistake is obvious.
+        """
+        group = {
+            "market_data": self._market_data,
+            "broker": self._broker,
+            "strategy": self._strategy,
+            "portfolio": self._portfolio,
+            "risk": self._risk,
+            "universe": self._universe,
+            "calendar": self._calendar,
+        }
+        supplied = [name for name, value in group.items() if value is not None]
+        if not supplied or len(supplied) == len(group):
+            return
+        missing = [name for name, value in group.items() if value is None]
+        raise ConfigurationError(
+            "partial research wiring: supplied "
+            f"{sorted(supplied)} but missing {sorted(missing)}; "
+            "wire the whole pipeline or none of it"
         )
 
     # --- Step 1 -----------------------------------------------------------

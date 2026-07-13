@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import pytest
+
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
@@ -20,6 +22,7 @@ from athena.execution.broker import SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
 from athena.foundation.config.loader import MappingConfigLoader
 from athena.foundation.core.clock import SimulatedClock
+from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
@@ -93,6 +96,16 @@ def test_backtest_driver_is_purely_a_wiring_decision() -> None:
 def test_foundation_only_application_has_no_driver() -> None:
     app = CompositionRoot(MappingConfigLoader(_BACKTEST_CONFIG)).build()
     assert app.driver is None
+
+
+def test_partial_research_wiring_is_rejected() -> None:
+    # A market-data provider but no broker (nor the rest) is a half-wired pipeline:
+    # it must fail loud, not collapse silently to driver=None (doc 09 §4.2).
+    with pytest.raises(ConfigurationError):
+        CompositionRoot(
+            MappingConfigLoader(_BACKTEST_CONFIG),
+            market_data=_market_data(),
+        ).build()
 
 
 # --- 2. No-lookahead --------------------------------------------------------
