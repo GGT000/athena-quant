@@ -57,6 +57,42 @@ class BrokerError(AthenaError):
     Broker adapters translate venue-specific failures into this type at the
     boundary (doc 06). In the live path, handling is fail-safe: stop taking new
     action, signal a halt, and alert (doc 01 §11).
+
+    This is the *root* of the neutral broker error taxonomy (doc 06 §5.2): the
+    subclasses below name the *shape* of a broker failure in vendor-neutral terms
+    so the Execution Engine reasons about failures without ever seeing a specific
+    broker's error codes. An adapter that cannot classify a failure raises this
+    base type — still fail-safe, just unclassified.
+    """
+
+
+class OrderRejected(BrokerError):
+    """The venue accepted the request but *refused* the order.
+
+    A definite, non-ambiguous negative outcome (e.g. insufficient margin, a
+    disallowed instrument, a price band breach). The order did **not** enter the
+    book, so there is nothing to reconcile away — but the refusal is a loud,
+    recorded event, never a silent drop (doc 06 §4.3, §7).
+    """
+
+
+class BrokerUnavailable(BrokerError):
+    """The venue could not be reached or did not answer in time.
+
+    Connectivity loss, a timeout, or an outage. The order's true state is
+    **unknown**, so the fail-safe response is to halt new action and reconcile
+    against broker-reported truth before proceeding — never a blind retry that
+    could double an order or act on a phantom fill (doc 06 §7; ADR-0005).
+    """
+
+
+class BrokerAuthError(BrokerError):
+    """Authentication with the venue failed or the session is not authorised.
+
+    Raised when a credential/token is absent, expired, or rejected — most
+    concretely, an Upstox OAuth token that failed its pre-market refresh (doc 06
+    §5.3). Trading on an unauthenticated session is forbidden: this is a fail-safe
+    halt, not a silent proceed.
     """
 
 

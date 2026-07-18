@@ -15,7 +15,7 @@ the decision/execution separation impossible to violate by accident.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -33,6 +33,25 @@ from athena.execution.primitives import OrderSide as OrderSide
 from athena.execution.primitives import Segment
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import Symbol
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerCapabilities:
+    """Richer, adapter-declared features beyond the minimal broker contract (ADR-0001).
+
+    The broker contract requires only a minimal set of broker-neutral primitives;
+    anything richer that a specific venue offers — Upstox's good-till-triggered,
+    cover, and bracket orders, for example — is a **declared adapter capability**,
+    never assumed by the Execution Engine (doc 06 §5.2, §11). Every field defaults
+    to ``False`` so a bare adapter (the Simulated Broker) advertises exactly the
+    minimal contract; an adapter flips a flag on only for a feature it truly
+    supports. The core may *read* these flags to decide whether an optional path is
+    available, but the v1 execution path depends on none of them.
+    """
+
+    good_till_triggered: bool = False
+    cover_order: bool = False
+    bracket_order: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,24 +96,35 @@ class _PendingOrder:
 
 
 class Broker(Protocol):
-    """Broker-agnostic order boundary (doc 06).
+    """Broker-agnostic order boundary (doc 06 §5.2).
 
-    ``submit`` accepts an order for execution; ``execute_pending`` advances the
-    simulation to ``as_of`` and returns any fills that have become feasible by
-    then. ``has_pending`` reports whether any accepted order has not yet filled,
-    and ``unfilled`` returns those orders — so a driver can both assert its
-    settlement invariants and surface orders that never filled, rather than let
-    them vanish. A real broker adapter realises the same shape by placing orders on
-    the venue and polling for fills; the port hides which world it is.
+    The minimal, broker-neutral primitive set the Execution Engine acts through.
+    ``submit`` accepts an order for execution; ``execute_pending`` advances/polls to
+    ``as_of`` and returns the fills that have become known by then (the Simulated
+    Broker *simulates* them; a live adapter *collects* venue-reported fills). The
+    broker is the **source of truth for actual holdings** (doc 06 §6): ``positions``
+    reports its authoritative net position book, which the Execution Engine diffs the
+    approved target against. ``has_pending`` reports whether any accepted order has
+    not yet filled, and ``unfilled`` returns those orders, so a driver can assert its
+    settlement invariants and surface orders that never filled rather than let them
+    vanish. ``capabilities`` declares any richer features the adapter offers beyond
+    this minimal set (ADR-0001). A real adapter realises the same shape by placing
+    orders on the venue, polling for fills, and reporting broker-held positions; the
+    port hides which world it is.
     """
 
     def submit(self, order: Order, submitted_at: datetime) -> None: ...
 
     def execute_pending(self, as_of: datetime) -> Sequence[Fill]: ...
 
+    def positions(self) -> Mapping[Symbol, int]: ...
+
     def has_pending(self) -> bool: ...
 
     def unfilled(self) -> Sequence[Order]: ...
+
+    @property
+    def capabilities(self) -> BrokerCapabilities: ...
 
 
 class SimulatedBroker:
@@ -109,9 +139,14 @@ class SimulatedBroker:
     ``segment`` fixes which charge schedule applies; v1 is delivery, and per-order
     segments are the intraday fast-follow.
 
-    Defaults are frictionless (:class:`NoSlippage`, :class:`ZeroCostModel`) so a
-    broker can be constructed bare for tests that isolate the fill *timing*; a
-    realistic run injects a fixed-bps slippage and the statutory cost model.
+    As fills are generated they are applied to an internal **position book**, so the
+    broker is the source of truth for actual holdings (doc 06 §6) in exactly the way
+    a live adapter is: the Execution Engine diffs the target against
+    :meth:`positions`, and reconciliation is trivially exact here because the book is
+    deterministic. Being frictionless by default (:class:`NoSlippage`,
+    :class:`ZeroCostModel`) lets a broker be constructed bare for tests that isolate
+    fill *timing*; a realistic run injects a fixed-bps slippage and the statutory
+    cost model.
     """
 
     def __init__(
@@ -127,6 +162,12 @@ class SimulatedBroker:
         self._costs: CostModel = costs if costs is not None else ZeroCostModel()
         self._segment = segment
         self._pending: list[_PendingOrder] = []
+        self._positions: dict[Symbol, int] = {}
+
+    @property
+    def capabilities(self) -> BrokerCapabilities:
+        """The Simulated Broker offers exactly the minimal contract (no rich types)."""
+        return BrokerCapabilities()
 
     @property
     def cost_model_version(self) -> str:
@@ -160,18 +201,33 @@ class SimulatedBroker:
             charges = self._costs.charge(
                 side=side, segment=self._segment, price=price, quantity=quantity
             )
-            fills.append(
-                Fill(
-                    symbol=entry.order.symbol,
-                    side=side,
-                    quantity=quantity,
-                    price=price,
-                    fill_time=quote.at,
-                    charges=charges,
-                )
+            fill = Fill(
+                symbol=entry.order.symbol,
+                side=side,
+                quantity=quantity,
+                price=price,
+                fill_time=quote.at,
+                charges=charges,
             )
+            fills.append(fill)
+            # Apply the fill to the position book: the broker is the source of truth
+            # for actual holdings (doc 06 §6), just as a live adapter would report.
+            self._apply(fill)
         self._pending = still_pending
         return fills
+
+    def _apply(self, fill: Fill) -> None:
+        signed = fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
+        self._positions[fill.symbol] = self._positions.get(fill.symbol, 0) + signed
+
+    def positions(self) -> Mapping[Symbol, int]:
+        """The broker's authoritative net position book (doc 06 §6).
+
+        Only non-flat holdings are reported; a symbol traded back to zero is
+        omitted rather than reported as a zero position, so the diff the Execution
+        Engine computes against this book is minimal.
+        """
+        return {symbol: quantity for symbol, quantity in self._positions.items() if quantity != 0}
 
     def has_pending(self) -> bool:
         """Whether any accepted order has not yet filled."""

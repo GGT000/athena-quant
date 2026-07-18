@@ -7,11 +7,14 @@ from __future__ import annotations
 import athena.foundation.core.errors as errors
 from athena.foundation.core.errors import (
     AthenaError,
+    BrokerAuthError,
     BrokerError,
+    BrokerUnavailable,
     ClockError,
     ConfigurationError,
     ContractViolation,
     DataError,
+    OrderRejected,
     StorageIntegrityError,
 )
 
@@ -20,9 +23,14 @@ _CONCRETE = [
     ContractViolation,
     DataError,
     BrokerError,
+    OrderRejected,
+    BrokerUnavailable,
+    BrokerAuthError,
     StorageIntegrityError,
     ClockError,
 ]
+
+_BROKER_TAXONOMY = [OrderRejected, BrokerUnavailable, BrokerAuthError]
 
 
 def test_all_errors_derive_from_athena_error() -> None:
@@ -32,6 +40,14 @@ def test_all_errors_derive_from_athena_error() -> None:
 
 def test_athena_error_is_an_exception() -> None:
     assert issubclass(AthenaError, Exception)
+
+
+def test_neutral_broker_taxonomy_derives_from_broker_error() -> None:
+    # The neutral broker error taxonomy (doc 06 §5.2) is a family under BrokerError,
+    # so a fail-safe handler can catch every broker failure with the base type while
+    # still classifying the shape (rejected / unavailable / auth) when it matters.
+    for error_type in _BROKER_TAXONOMY:
+        assert issubclass(error_type, BrokerError)
 
 
 def test_risk_rejection_is_not_an_error_type() -> None:

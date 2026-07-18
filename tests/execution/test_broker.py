@@ -145,3 +145,27 @@ def test_broker_exposes_both_model_versions_for_the_run_record() -> None:
 def test_default_broker_reports_frictionless_versions() -> None:
     broker = SimulatedBroker(_data())
     assert broker.slippage_version == "no-slippage/1.0"
+
+
+def test_positions_book_nets_buys_and_sells() -> None:
+    # The Simulated Broker is the source of truth for actual holdings (doc 06 §6):
+    # its position book nets fills as they settle, so the Execution Engine can diff a
+    # target against broker-reported reality. A BUY then a partial SELL nets down.
+    broker = SimulatedBroker(_data())
+    broker.submit(Order(_SYM, OrderSide.BUY, 10), submitted_at=datetime(2024, 1, 1, 9, tzinfo=UTC))
+    broker.execute_pending(as_of=datetime(2024, 1, 1, 10, tzinfo=UTC))  # fills at day-1 open
+    assert dict(broker.positions()) == {_SYM: 10}
+    broker.submit(Order(_SYM, OrderSide.SELL, 4), submitted_at=datetime(2024, 1, 1, 15, tzinfo=UTC))
+    broker.execute_pending(as_of=datetime(2024, 1, 2, 10, tzinfo=UTC))  # fills at day-2 open
+    assert dict(broker.positions()) == {_SYM: 6}
+
+
+def test_positions_book_omits_a_symbol_traded_back_to_flat() -> None:
+    # A position netted back to zero is omitted, not reported as a zero holding, so
+    # the target-vs-actual diff stays minimal.
+    broker = SimulatedBroker(_data())
+    broker.submit(Order(_SYM, OrderSide.BUY, 5), submitted_at=datetime(2024, 1, 1, 9, tzinfo=UTC))
+    broker.execute_pending(as_of=datetime(2024, 1, 1, 10, tzinfo=UTC))
+    broker.submit(Order(_SYM, OrderSide.SELL, 5), submitted_at=datetime(2024, 1, 1, 15, tzinfo=UTC))
+    broker.execute_pending(as_of=datetime(2024, 1, 2, 10, tzinfo=UTC))
+    assert dict(broker.positions()) == {}

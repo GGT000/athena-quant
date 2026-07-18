@@ -61,6 +61,25 @@ class KillSwitchSignal(Protocol):
     def trip(self, reason: str) -> None: ...
 
 
+class KillSwitchState(Protocol):
+    """The read-only kill-switch *state* port (doc 05 §5.5; doc 06 §7).
+
+    Where :class:`KillSwitchSignal` lets Monitoring *trip* the switch, this port
+    lets a consumer *observe* whether trading is halted, without the authority to
+    trip or reset it. The Execution Engine depends on this so it can obey a halt
+    independently of the Risk gate ("execution does not get a vote", doc 06 §7)
+    while staying in its own ring — it never imports the Risk Engine's concrete
+    :class:`~athena.domain.risk.KillSwitch`, which satisfies this shape
+    structurally. Reset remains human-only and lives on the concrete switch.
+    """
+
+    @property
+    def is_tripped(self) -> bool: ...
+
+    @property
+    def reason(self) -> str: ...
+
+
 class AlertChannel(Protocol):
     """Delivers operational alerts to the single operator (doc 09 §7.5).
 

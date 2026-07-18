@@ -8,7 +8,7 @@ runs are deterministic.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -19,7 +19,7 @@ from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
 from athena.domain.risk import MaxPositionValueRule, RiskEngine, SectorConcentrationRule
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
-from athena.execution.broker import Fill, Order, OrderSide, SimulatedBroker
+from athena.execution.broker import BrokerCapabilities, Fill, Order, OrderSide, SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
 from athena.foundation.config.loader import MappingConfigLoader
 from athena.foundation.core.clock import SimulatedClock
@@ -223,11 +223,18 @@ class _NeverFillingBroker:
     def __init__(self) -> None:
         self._orders: list[Order] = []
 
+    @property
+    def capabilities(self) -> BrokerCapabilities:
+        return BrokerCapabilities()
+
     def submit(self, order: Order, submitted_at: datetime) -> None:
         self._orders.append(order)
 
     def execute_pending(self, as_of: datetime) -> Sequence[Fill]:
         return ()
+
+    def positions(self) -> Mapping[Symbol, int]:
+        return {}
 
     def has_pending(self) -> bool:
         return bool(self._orders)

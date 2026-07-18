@@ -8,6 +8,7 @@ from athena.foundation.monitoring.core import (
     HealthMonitor,
     HealthResult,
     HealthStatus,
+    KillSwitchState,
 )
 
 
@@ -75,3 +76,30 @@ def test_evaluate_without_wired_ports_is_safe() -> None:
     monitor = HealthMonitor()
     monitor.register(_StubCheck("process", HealthStatus.UNHEALTHY))
     assert monitor.evaluate() is HealthStatus.UNHEALTHY  # must not raise
+
+
+class _ReadOnlySwitch:
+    """A minimal object exposing only the read-only kill-switch state surface."""
+
+    def __init__(self, *, tripped: bool, reason: str) -> None:
+        self._tripped = tripped
+        self._reason = reason
+
+    @property
+    def is_tripped(self) -> bool:
+        return self._tripped
+
+    @property
+    def reason(self) -> str:
+        return self._reason
+
+
+def test_kill_switch_state_is_a_read_only_view() -> None:
+    # The read-only state port (doc 05 §5.5; doc 06 §7) exposes *only* observation —
+    # is_tripped and reason — with no trip/reset authority. A consumer (the Execution
+    # Engine) depends on this shape to obey a halt without being able to cause one.
+    state: KillSwitchState = _ReadOnlySwitch(tripped=True, reason="drawdown breach")
+    assert state.is_tripped is True
+    assert state.reason == "drawdown breach"
+    assert not hasattr(state, "trip")
+    assert not hasattr(state, "reset")
