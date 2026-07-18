@@ -40,11 +40,22 @@ from athena.research.experiment import (
     RunOutputs,
     RunRecord,
 )
+from athena.research.validation import (
+    BacktestRunner,
+    Fittable,
+    WalkForwardPolicy,
+    WalkForwardReport,
+    WalkForwardValidator,
+    WalkForwardWindow,
+    WindowResult,
+    generate_windows,
+)
 
 __all__ = [
     "RUN_RECORD_SCHEMA_VERSION",
     "AnalyticsEngine",
     "AnnualizedVolatility",
+    "BacktestRunner",
     "CodeProvenance",
     "CostDrag",
     "DataProvenance",
@@ -52,6 +63,7 @@ __all__ = [
     "EquityPoint",
     "ExperimentLedger",
     "ExperimentManager",
+    "Fittable",
     "FlatRateTaxModel",
     "HypothesisOrigin",
     "HypothesisRecord",
@@ -76,7 +88,13 @@ __all__ = [
     "TotalCharges",
     "TotalReturn",
     "Turnover",
+    "WalkForwardPolicy",
+    "WalkForwardReport",
+    "WalkForwardValidator",
+    "WalkForwardWindow",
+    "WindowResult",
     "compare",
+    "generate_windows",
     "realized_lots",
 ]
 
