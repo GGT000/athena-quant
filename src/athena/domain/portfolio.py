@@ -7,12 +7,15 @@ a target portfolio; it never approves one — the independent Risk Engine dispos
 §5), and nothing reaches the broker without that verdict. This module builds only the
 *proposal* half; the risk gate is a separate subsystem (the next slice).
 
-Two decisions compose here (doc 05 §4.2): **capital allocation across strategies** and
-**within-allocation construction**. This slice drives a single strategy, so allocation is
-trivially "all capital to the one strategy"; the allocation contract that makes
-*how much each strategy gets* a testable hypothesis is the natural multi-strategy
-extension. Construction — mapping weights + capital + as-of prices to integer share
-targets — is a pluggable :class:`PortfolioConstructor`, exactly as doc 05 §4.2 requires.
+Two decisions compose here (doc 05 s4.2): **capital allocation across strategies** and
+**within-allocation construction**. The single-strategy :class:`PortfolioEngine` is the
+degenerate case — all capital funds the one strategy. The
+:class:`MultiStrategyPortfolioEngine` is the general case: it splits capital across
+strategies via a pluggable :class:`~athena.domain.allocation.CapitalAllocation`, constructs
+each strategy's slice through the same :class:`PortfolioConstructor`, and **nets** the
+per-strategy targets into one coherent book. Construction — mapping weights + capital +
+as-of prices to integer share targets — is a pluggable :class:`PortfolioConstructor`,
+exactly as doc 05 s4.2 requires.
 """
 
 from __future__ import annotations
@@ -22,9 +25,10 @@ from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
 from typing import Protocol
 
+from athena.domain.allocation import CapitalAllocation
 from athena.domain.strategy import Intent
 from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
+from athena.foundation.core.identifiers import StrategyId, Symbol
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,13 +112,14 @@ class WeightedConstructor:
 
 
 class PortfolioEngine:
-    """Proposes a target portfolio from strategy intent (doc 05 §4).
+    """Proposes a target portfolio from a single strategy's intent (doc 05 s4).
 
     Holds the total capital and a pluggable construction method. It *proposes*
     only — the target it returns is unapproved until the Risk Engine validates it
-    (doc 05 §4.5). Single-strategy for now: the full capital funds the one
-    strategy, and the capital-allocation-across-strategies contract (doc 05 §4.2)
-    is the multi-strategy extension seam.
+    (doc 05 s4.5). This is the degenerate, single-strategy case of allocation: the
+    full capital funds the one strategy. Running several strategies at once — where
+    *how much each gets* becomes a research question — is the
+    :class:`MultiStrategyPortfolioEngine`.
     """
 
     def __init__(self, *, capital: Decimal, constructor: PortfolioConstructor) -> None:
@@ -125,3 +130,67 @@ class PortfolioEngine:
 
     def propose(self, intent: Intent, prices: Mapping[Symbol, Decimal]) -> TargetPortfolio:
         return self._constructor.construct(intent, prices, self._capital)
+
+
+class MultiStrategyPortfolioEngine:
+    """Proposes one target book from many strategies' intents (doc 05 s4.2).
+
+    This is where "many concurrent strategies" becomes a single, coherent
+    proposal. It composes the two portfolio decisions explicitly:
+
+    1. **Allocation** — a pluggable :class:`~athena.domain.allocation.CapitalAllocation`
+       divides the total capital across the strategies that produced intent this
+       decision. *How much* each strategy commands is a hypothesis, not a constant.
+    2. **Construction** — each strategy's slice of capital is sized into a
+       :class:`TargetPortfolio` by the same pluggable :class:`PortfolioConstructor`
+       used in the single-strategy case, so the sizing logic is shared, not forked.
+
+    The per-strategy targets are then **netted**: quantities for the same instrument
+    are summed into one book, so two strategies that both want an instrument express
+    a single combined position rather than two competing orders (doc 05 s4.2). v1 is
+    long-only, so netting is summation; opposing (long/short) netting is the
+    designed-for extension. Netting is order-independent — strategies are combined in
+    sorted-id order purely for deterministic construction, and addition commutes — so
+    the proposed book is identical regardless of strategy iteration order.
+
+    Like :class:`PortfolioEngine`, it *proposes* only: the netted book is unapproved
+    until the independent Risk Engine validates it (doc 05 s5). It never nets away a
+    risk concern — netting is a construction step, and the gate still sees the final
+    book.
+    """
+
+    def __init__(
+        self,
+        *,
+        capital: Decimal,
+        allocation: CapitalAllocation,
+        constructor: PortfolioConstructor,
+    ) -> None:
+        if capital < 0:
+            raise ContractViolation("capital must be non-negative")
+        self._capital = capital
+        self._allocation = allocation
+        self._constructor = constructor
+
+    def propose(
+        self,
+        intents: Mapping[StrategyId, Intent],
+        prices: Mapping[Symbol, Decimal],
+    ) -> TargetPortfolio:
+        strategy_ids = sorted(intents, key=lambda sid: sid.value)
+        allocations = self._allocation.allocate(strategy_ids, self._capital)
+        netted: dict[Symbol, int] = {}
+        for sid in strategy_ids:
+            # A strategy present in the active set but absent from the split cannot
+            # occur: allocation returns a share for every id it was handed. Guard it
+            # anyway so a future allocation policy that dropped a strategy would fail
+            # loud here rather than silently under-fund it.
+            slice_capital = allocations.get(sid)
+            if slice_capital is None:
+                raise ContractViolation(
+                    f"allocation returned no capital for active strategy {sid}"
+                )
+            target = self._constructor.construct(intents[sid], prices, slice_capital)
+            for symbol, quantity in target.quantities.items():
+                netted[symbol] = netted.get(symbol, 0) + quantity
+        return TargetPortfolio(quantities=netted)

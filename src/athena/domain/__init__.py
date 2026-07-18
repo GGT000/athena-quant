@@ -29,6 +29,7 @@ from athena.domain.features import (
     SimpleMovingAverage,
 )
 from athena.domain.portfolio import (
+    MultiStrategyPortfolioEngine,
     PortfolioConstructor,
     PortfolioEngine,
     TargetPortfolio,
@@ -73,6 +74,7 @@ __all__ = [
     "MaxPositionValueRule",
     "MaxWeightRule",
     "Momentum",
+    "MultiStrategyPortfolioEngine",
     "Observation",
     "PortfolioConstructor",
     "PortfolioEngine",
