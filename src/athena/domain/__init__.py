@@ -5,6 +5,11 @@ See README.md and docs/01_SYSTEM_ARCHITECTURE.md.
 
 from __future__ import annotations
 
+from athena.domain.allocation import (
+    CapitalAllocation,
+    EqualAllocation,
+    FixedWeightAllocation,
+)
 from athena.domain.backtesting import (
     BacktestingEngine,
     BacktestResult,
@@ -52,7 +57,9 @@ __all__ = [
     "BacktestResult",
     "BacktestingEngine",
     "BuyAndHoldStrategy",
+    "CapitalAllocation",
     "CrossSectionalRank",
+    "EqualAllocation",
     "Feature",
     "FeatureContext",
     "FeatureEngine",
@@ -60,6 +67,7 @@ __all__ = [
     "FeatureRegistry",
     "FeatureThresholdStrategy",
     "FeatureValue",
+    "FixedWeightAllocation",
     "Intent",
     "KillSwitch",
     "MaxPositionValueRule",
