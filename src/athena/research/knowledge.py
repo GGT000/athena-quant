@@ -327,7 +327,7 @@ class KnowledgeBase:
             ancestors.append(cursor.hypothesis_id)
             seen.add(cursor.hypothesis_id)
         ancestors.reverse()  # root first
-        descendants = self._descendants_of(hypothesis_id)
+        descendants = self._registry.descendants(hypothesis_id)
         return Lineage(
             hypothesis_id=hypothesis_id,
             ancestors=tuple(ancestors),
@@ -369,23 +369,6 @@ class KnowledgeBase:
             if wanted <= set(run.configuration.universe):
                 return True
         return False
-
-    def _descendants_of(self, hypothesis_id: HypothesisId) -> tuple[HypothesisId, ...]:
-        all_records = self._registry.all()
-        found: set[HypothesisId] = set()
-        frontier = {hypothesis_id}
-        while frontier:
-            nxt: set[HypothesisId] = set()
-            for record in all_records:
-                if (
-                    record.parent_id in frontier
-                    and record.hypothesis_id not in found
-                    and record.hypothesis_id != hypothesis_id
-                ):
-                    found.add(record.hypothesis_id)
-                    nxt.add(record.hypothesis_id)
-            frontier = nxt
-        return tuple(sorted(found, key=lambda hid: hid.value))
 
     def _require_node(self, kind: NodeKind, node_id: str) -> None:
         if kind is NodeKind.HYPOTHESIS:

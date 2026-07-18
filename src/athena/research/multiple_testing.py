@@ -246,18 +246,7 @@ class MultipleTestingAccountant:
         return record.hypothesis_id
 
     def _family_members(self, root: HypothesisId) -> Sequence[HypothesisId]:
-        all_records = self._registry.all()
-        members = {root}
-        # Descendants are reachable transitively via parent_id; iterate to a fixed point.
-        changed = True
-        while changed:
-            changed = False
-            for record in all_records:
-                if (
-                    record.parent_id is not None
-                    and record.parent_id in members
-                    and record.hypothesis_id not in members
-                ):
-                    members.add(record.hypothesis_id)
-                    changed = True
-        return tuple(sorted(members, key=lambda hid: hid.value))
+        # A family is a root plus every hypothesis transitively derived from it. The
+        # descendant closure is owned by the registry (which owns lineage), so this
+        # measures breadth without re-implementing the traversal.
+        return (root, *self._registry.descendants(root))

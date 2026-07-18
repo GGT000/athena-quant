@@ -173,10 +173,12 @@ def test_runner_only_ever_evaluates_test_instants() -> None:
         assert evaluated_instants == window.test
 
 
-def test_fittable_with_empty_training_window_fails_loudly() -> None:
-    window = WalkForwardWindow(train=(), test=(_EPOCH,))
+def test_window_forbids_empty_training_side() -> None:
+    # The empty-train fail-loud path is exercised at the public window boundary, not by
+    # reaching into a private helper: a walk-forward fold with nothing to learn from is
+    # rejected at construction, so no fittable strategy can ever be handed an empty train.
     with pytest.raises(ContractViolation, match="non-empty training"):
-        WalkForwardValidator._fit_for_window(_RecordingFittable(), window)
+        WalkForwardWindow(train=(), test=(_EPOCH,))
 
 
 def test_stateless_strategy_needs_no_fit() -> None:

@@ -1,11 +1,11 @@
-"""Decay detection and demotion surveillance (doc 08 s8).
+"""Decay detection and demotion surveillance (doc 08 §8).
 
 The research lifecycle does not end at production. An edge that was genuinely real can stop
 working --- regimes change, inefficiencies get arbitraged away, structure shifts --- so
 **continuous monitoring is a permanent stage** and demotion is a first-class, *expected*
 transition. This module is the seam between the Monitoring subsystem (doc 01), which
 continuously compares live behaviour against a strategy's validated expectations, and the
-Research Engine (doc 08 s4), which drives a decayed strategy back down the ladder.
+Research Engine (doc 08 §4), which drives a decayed strategy back down the ladder.
 
 Two components, cleanly separated:
 
@@ -18,13 +18,13 @@ Two components, cleanly separated:
   (the constitution's honesty rule), and it never rashly demotes on what might be noise.
 - :class:`DecaySurveillance` is the *actor*. It consults the detector and, on confirmed decay,
   drives demotion through the Research Engine's existing gated, recorded, reversible machinery
-  (doc 08 s4.3) --- reducing exposure one rung for degradation, returning a strategy to
+  (doc 08 §4.3) --- reducing exposure one rung for degradation, returning a strategy to
   research for severe decay --- and coordinates a *severe* case with the Risk Engine's
-  kill-switch (doc 05 s5.5). An indeterminate signal is surfaced for human review, never
+  kill-switch (doc 05 §5.5). An indeterminate signal is surfaced for human review, never
   auto-demoted; a healthy signal does nothing.
 
 Demotion is knowledge: because it flows through the Research Engine, every move is recorded
-(doc 08 s4.3), and the surveillance layer additionally deposits a durable observation of *why*
+(doc 08 §4.3), and the surveillance layer additionally deposits a durable observation of *why*
 a strategy decayed (doc 07) when a knowledge base is wired --- a retirement or demotion is
 never a silent deletion.
 """
@@ -53,7 +53,7 @@ from athena.research.lifecycle import (
 
 
 class DecaySeverity(StrEnum):
-    """How a live strategy's performance compares to its validated expectation (doc 08 s8).
+    """How a live strategy's performance compares to its validated expectation (doc 08 §8).
 
     :attr:`NONE` is a *confirmed* clean bill of health --- enough samples, within tolerance.
     :attr:`INDETERMINATE` is the cautious verdict when decay can be neither confirmed nor ruled
@@ -70,7 +70,7 @@ class DecaySeverity(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DivergenceObservation:
-    """A live metric measured against the value validation predicted (doc 08 s8).
+    """A live metric measured against the value validation predicted (doc 08 §8).
 
     ``expected`` is the validated expectation (higher-is-better, e.g. an out-of-sample Sharpe),
     ``observed`` is the live realisation, and ``samples`` is how many live observations support
@@ -98,7 +98,7 @@ class DivergenceObservation:
 
 @dataclass(frozen=True, slots=True)
 class DecaySignal:
-    """The detector's classification of one divergence observation (doc 08 s8).
+    """The detector's classification of one divergence observation (doc 08 §8).
 
     ``shortfall`` is the relative departure below expectation (``(expected - observed) /
     expected``); it is ``None`` when the detector could not compute one (an indeterminate
@@ -113,7 +113,7 @@ class DecaySignal:
 
 @dataclass(frozen=True, slots=True)
 class DecayPolicy:
-    """The thresholds that separate healthy, degraded, and severe decay (doc 08 s8).
+    """The thresholds that separate healthy, degraded, and severe decay (doc 08 §8).
 
     ``mild_shortfall`` is the tolerance band: a relative shortfall at or below it is noise, not
     decay. Between it and ``severe_shortfall`` is degradation; beyond ``severe_shortfall`` is
@@ -135,7 +135,7 @@ class DecayPolicy:
 
 
 class DecayDetector:
-    """A pure classifier of live-vs-expected divergence (doc 08 s8). It never acts."""
+    """A pure classifier of live-vs-expected divergence (doc 08 §8). It never acts."""
 
     def __init__(self, policy: DecayPolicy | None = None) -> None:
         self._policy = policy if policy is not None else DecayPolicy()
@@ -208,7 +208,7 @@ class SurveillanceAction(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DecayReview:
-    """The recorded outcome of one surveillance pass (doc 08 s8).
+    """The recorded outcome of one surveillance pass (doc 08 §8).
 
     Fully self-describing: the classifying signal, the action taken, the demotion transition (if
     any --- reversible and itself recorded by the engine), and whether the Risk kill-switch was
@@ -223,11 +223,11 @@ class DecayReview:
 
 
 class DecaySurveillance:
-    """Turns decay signals into gated, recorded, reversible demotions (doc 08 s8).
+    """Turns decay signals into gated, recorded, reversible demotions (doc 08 §8).
 
     Wires a :class:`DecayDetector` to the :class:`~athena.research.lifecycle.ResearchEngine` and,
     optionally, the Risk :class:`~athena.domain.risk.KillSwitch` (severe decay coordinates with
-    it, doc 05 s5.5) and a knowledge base (into which a decay observation is deposited, doc 07).
+    it, doc 05 §5.5) and a knowledge base (into which a decay observation is deposited, doc 07).
 
     Only *live* strategies (paper trading and beyond) are under surveillance --- reviewing a
     strategy still in research is a misuse and is refused. ``severe_research_stage`` is where a
@@ -256,9 +256,10 @@ class DecaySurveillance:
         self._kill_switch = kill_switch
         self._knowledge = knowledge
         self._severe_stage = severe_research_stage
+        self._deposit_seq = 0
 
     def review(self, observation: DivergenceObservation) -> DecayReview:
-        """Assess one observation and act on confirmed decay (doc 08 s8)."""
+        """Assess one observation and act on confirmed decay (doc 08 §8)."""
         current = self._engine.stage_of(observation.hypothesis_id)  # also gates on registration
         if not is_live_stage(current):
             raise ContractViolation(
@@ -329,12 +330,19 @@ class DecaySurveillance:
     ) -> None:
         if self._knowledge is None:
             return
+        # A monotonic per-surveillance counter guarantees a unique observation id even when
+        # two reviews share a (hypothesis, metric, observed_at) tuple --- e.g. a replay or a
+        # batch pass measuring the same instant twice --- so record_observation's duplicate-id
+        # guard can never reject an otherwise-legitimate deposit by accident. The sequence is
+        # deterministic given the review order, preserving reproducibility.
+        self._deposit_seq += 1
+        observation_id = (
+            f"decay:{observation.hypothesis_id}:{observation.metric}:"
+            f"{observation.observed_at.isoformat()}:{self._deposit_seq}"
+        )
         self._knowledge.record_observation(
             ResearchObservation(
-                observation_id=(
-                    f"decay:{observation.hypothesis_id}:{observation.metric}:"
-                    f"{observation.observed_at.isoformat()}"
-                ),
+                observation_id=observation_id,
                 text=signal.reason,
                 author_kind=AuthorKind.AI,
                 author="monitoring",

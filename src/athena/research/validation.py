@@ -57,15 +57,20 @@ class WalkForwardWindow:
 
     Windows carry the *actual decision instants* of each side rather than mere bounds,
     which is what makes leakage unrepresentable: the validator hands ``train`` to a
-    fittable strategy and ``test`` to the runner, and the two share no instant. The
-    test side is always non-empty — it is the out-of-sample surface that gives the
-    window meaning; an empty test window is not a window at all.
+    fittable strategy and ``test`` to the runner, and the two share no instant. Both
+    sides are always non-empty: the test side is the out-of-sample surface that gives
+    the window meaning, and the train side is the fit surface a walk-forward fold is
+    defined by — a fold with nothing to learn from is not a walk-forward fold at all.
+    (Stateless strategies still evaluate cleanly: they do not implement :class:`Fittable`,
+    so their non-empty train side is simply never consulted.)
     """
 
     train: tuple[datetime, ...]
     test: tuple[datetime, ...]
 
     def __post_init__(self) -> None:
+        if not self.train:
+            raise ContractViolation("a walk-forward window must have a non-empty training side")
         if not self.test:
             raise ContractViolation("a walk-forward window must have a non-empty test side")
         for moment in self.train:
@@ -257,8 +262,6 @@ class WalkForwardValidator:
         windows = generate_windows(calendar, policy)
         diagnostics: list[WindowResult] = []
         for window in windows:
-            if not window.train:
-                continue
             fitted = self._fit_for_window(strategy, window)
             substrate = self._runner.run(fitted, window.train)
             diagnostics.append(WindowResult(window=window, oos_substrate=substrate))
@@ -267,11 +270,8 @@ class WalkForwardValidator:
     @staticmethod
     def _fit_for_window(strategy: Strategy, window: WalkForwardWindow) -> Strategy:
         if isinstance(strategy, Fittable):
-            if not window.train:
-                raise ContractViolation(
-                    "a fittable strategy needs a non-empty training window to fit honestly"
-                )
             # fit sees only the training instants — the structural leakage guarantee.
+            # The window guarantees train is non-empty, so an honest fit surface always exists.
             return strategy.fit(window.train)
         return strategy
 
@@ -282,4 +282,7 @@ class WalkForwardValidator:
         for substrate in substrates:
             equity.extend(substrate.equity_curve())
             fills.extend(substrate.fills())
+        # Sort fills chronologically to match InMemorySubstrate's equity-curve treatment,
+        # so the combined substrate is time-ordered regardless of fold concatenation order.
+        fills.sort(key=lambda fill: fill.fill_time)
         return InMemorySubstrate(equity, fills)

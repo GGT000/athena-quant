@@ -391,6 +391,32 @@ class HypothesisRegistry:
     def all(self) -> Sequence[HypothesisRecord]:
         return tuple(self._records.values())
 
+    def descendants(self, hypothesis_id: HypothesisId) -> tuple[HypothesisId, ...]:
+        """Every hypothesis transitively derived from ``hypothesis_id`` (doc 07 §6).
+
+        A breadth-first closure over ``parent_id`` links, returned sorted by id and
+        excluding the root itself. The registry owns lineage, so this traversal lives
+        here once and is consumed by both the Knowledge Base's lineage view and the
+        multiple-testing accountant's family-breadth measure, rather than being
+        re-implemented at each call site.
+        """
+
+        all_records = tuple(self._records.values())
+        found: set[HypothesisId] = set()
+        frontier = {hypothesis_id}
+        while frontier:
+            nxt: set[HypothesisId] = set()
+            for record in all_records:
+                if (
+                    record.parent_id in frontier
+                    and record.hypothesis_id not in found
+                    and record.hypothesis_id != hypothesis_id
+                ):
+                    found.add(record.hypothesis_id)
+                    nxt.add(record.hypothesis_id)
+            frontier = nxt
+        return tuple(sorted(found, key=lambda hid: hid.value))
+
 
 # --- The Experiment Ledger (doc 07 §4) ---------------------------------------
 

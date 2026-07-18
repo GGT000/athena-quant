@@ -1,27 +1,27 @@
-"""The Research Engine: the lifecycle state machine (doc 08 s4, s7).
+"""The Research Engine: the lifecycle state machine (doc 08 §4, §7).
 
 This module is the orchestrating authority of the research operating system. It drives each
 hypothesis through the scientific lifecycle the constitution defines --- idea, hypothesis,
 feature engineering, historical validation, walk-forward validation, paper trading, small
 capital, production, continuous monitoring --- and it makes that progression *disciplined*
-rather than aspirational by enforcing, in code, the invariants doc 08 s4.3 mandates:
+rather than aspirational by enforcing, in code, the invariants doc 08 §4.3 mandates:
 
 - **No stage is skipped.** :meth:`ResearchEngine.promote` advances a hypothesis exactly one
   rung up the ladder; there is no API that jumps from historical validation to production.
-  The increasing cost/realism ordering (doc 08 s4.2) is therefore structural.
+  The increasing cost/realism ordering (doc 08 §4.2) is therefore structural.
 - **Registration precedes everything.** Every method refuses a hypothesis the
-  :class:`~athena.research.experiment.HypothesisRegistry` has never seen (doc 07 s6.4).
+  :class:`~athena.research.experiment.HypothesisRegistry` has never seen (doc 07 §6.4).
 - **Every transition is recorded.** Advancements, holds, demotions, invalidations, and
   retirements are all appended to an immutable transition log, *and* projected onto the coarse
   :class:`~athena.research.experiment.HypothesisStatus` the registry guards --- so the durable
   record and the operational stage never disagree.
 - **Transitions are reversible.** :meth:`ResearchEngine.demote` moves a deployed strategy back
-  down the ladder (doc 08 s4.3); the lifecycle is not a one-way ratchet. This is the seam the
-  decay-detection layer (doc 08 s8) drives.
+  down the ladder (doc 08 §4.3); the lifecycle is not a one-way ratchet. This is the seam the
+  decay-detection layer (doc 08 §8) drives.
 - **Gate authority is inherited, never bypassed.** At a gated boundary the engine consults the
   injected :class:`~athena.research.gates.PromotionGate` and advances *only* if the gate
   approves. A capital gate's requirement of a **human** approval and a **Risk consult** (doc 08
-  s7.2/s7.3) is honoured because the engine passes the inputs straight through and obeys the
+  §7.2/§7.3) is honoured because the engine passes the inputs straight through and obeys the
   gate's verdict --- it has no code path that post-processes an approval or overrides a Risk
   refusal. A rejected promotion is *held*, which is normal control flow, not an error.
 
@@ -47,14 +47,14 @@ from athena.research.experiment import HypothesisRegistry, HypothesisStatus
 from athena.research.gates import Approval, GateDecision, PromotionEvidence, PromotionGate
 from athena.research.knowledge import FailureRecord, KnowledgeBase
 
-# --- The fine-grained lifecycle stages (doc 08 s4.1) --------------------------
+# --- The fine-grained lifecycle stages (doc 08 §4.1) --------------------------
 
 
 class LifecycleStage(StrEnum):
-    """A hypothesis's position on the research ladder (doc 08 s4.1).
+    """A hypothesis's position on the research ladder (doc 08 §4.1).
 
     The ladder from :attr:`IDEA` to :attr:`CONTINUOUS_MONITORING` is ordered by *increasing
-    cost and realism* (doc 08 s4.2): each rung is a more expensive, more real test than the
+    cost and realism* (doc 08 §4.2): each rung is a more expensive, more real test than the
     last, so cheap filters reject bad ideas before expensive ones are spent on them.
     :attr:`INVALIDATED` and :attr:`RETIRED` are the two terminal outcomes and are off the
     ladder.
@@ -88,12 +88,12 @@ _LADDER: tuple[LifecycleStage, ...] = (
 )
 _LADDER_INDEX: Mapping[LifecycleStage, int] = {stage: i for i, stage in enumerate(_LADDER)}
 
-# A registered hypothesis enters the engine here: registration (doc 07 s6) is the act that
+# A registered hypothesis enters the engine here: registration (doc 07 §6) is the act that
 # turns an IDEA into a falsifiable HYPOTHESIS, so IDEA is never occupied operationally.
 _ENTRY_STAGE = LifecycleStage.HYPOTHESIS
 
 # The lowest rung a demotion may return to: "back to research" means back to a validation
-# stage, never back to a mere idea (doc 08 s4.1, s8).
+# stage, never back to a mere idea (doc 08 §4.1, §8).
 _DEMOTION_FLOOR_INDEX = _LADDER_INDEX[LifecycleStage.HISTORICAL_VALIDATION]
 
 # The first rung at which real deployment begins; demotion, retirement, and (for paper) the
@@ -101,7 +101,7 @@ _DEMOTION_FLOOR_INDEX = _LADDER_INDEX[LifecycleStage.HISTORICAL_VALIDATION]
 _DEPLOYMENT_FLOOR_INDEX = _LADDER_INDEX[LifecycleStage.PAPER_TRADING]
 
 # The projection from the fine-grained operational stage onto the coarse, durable status the
-# registry guards (doc 07 s6.2). Several stages share a coarse status (all deployed stages are
+# registry guards (doc 07 §6.2). Several stages share a coarse status (all deployed stages are
 # DEPLOYED); the projection is deliberately many-to-one because the registry records *how far*
 # a hypothesis has come, while the engine tracks *exactly where* it is.
 _STAGE_STATUS: Mapping[LifecycleStage, HypothesisStatus] = {
@@ -119,7 +119,7 @@ _STAGE_STATUS: Mapping[LifecycleStage, HypothesisStatus] = {
 }
 
 
-# --- The recorded transition (every move is durable knowledge, doc 08 s4.3) ---
+# --- The recorded transition (every move is durable knowledge, doc 08 §4.3) ---
 
 
 def ladder_rank(stage: LifecycleStage) -> int:
@@ -142,7 +142,7 @@ def stage_at_rank(rank: int) -> LifecycleStage:
 
 
 def is_live_stage(stage: LifecycleStage) -> bool:
-    """Whether a stage is *live* --- paper trading or beyond (under surveillance, doc 08 s8)."""
+    """Whether a stage is *live* --- paper trading or beyond (under surveillance, doc 08 §8)."""
     return stage in _LADDER_INDEX and _LADDER_INDEX[stage] >= _DEPLOYMENT_FLOOR_INDEX
 
 
@@ -159,13 +159,13 @@ class TransitionKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class StageTransition:
-    """The immutable record of one lifecycle move (doc 08 s4.3, s7.4).
+    """The immutable record of one lifecycle move (doc 08 §4.3, §7.4).
 
     Fully self-describing: which hypothesis moved, from and to which stage, whether it actually
     advanced (a gated promotion that was refused *held*, so ``from_stage == to_stage`` and
     ``advanced`` is ``False``), the gate decision consulted (if the boundary was gated), and a
     human-readable reason. A ``HOLD`` is as much a recorded fact as an advancement --- "we
-    tried to promote this and the gate refused" is exactly the knowledge doc 08 s7.4 wants
+    tried to promote this and the gate refused" is exactly the knowledge doc 08 §7.4 wants
     durable.
     """
 
@@ -182,11 +182,11 @@ class StageTransition:
 
 
 class ResearchEngine:
-    """The lifecycle authority that drives hypotheses up (and down) the ladder (doc 08 s4).
+    """The lifecycle authority that drives hypotheses up (and down) the ladder (doc 08 §4).
 
-    Construction wires the coarse-status registry (doc 07 s6), the per-boundary promotion gates
-    (doc 08 s7, keyed by the *source* stage of each gated promotion --- unambiguous because each
-    stage has exactly one rung above it), and, optionally, the knowledge base (doc 07 s7) into
+    Construction wires the coarse-status registry (doc 07 §6), the per-boundary promotion gates
+    (doc 08 §7, keyed by the *source* stage of each gated promotion --- unambiguous because each
+    stage has exactly one rung above it), and, optionally, the knowledge base (doc 07 §7) into
     which invalidations deposit a durable :class:`~athena.research.knowledge.FailureRecord`.
 
     A boundary absent from ``gates`` is an ungated ladder step (e.g. hypothesis -> feature
@@ -223,8 +223,8 @@ class ResearchEngine:
         """The hypothesis's current stage, admitting it at :attr:`HYPOTHESIS` on first sight.
 
         Refuses a hypothesis absent from the registry: registration precedes everything
-        (doc 07 s6.4). A registered but not-yet-touched hypothesis is at the entry stage,
-        because registration itself is the IDEA -> HYPOTHESIS step (doc 08 s4.1).
+        (doc 07 §6.4). A registered but not-yet-touched hypothesis is at the entry stage,
+        because registration itself is the IDEA -> HYPOTHESIS step (doc 08 §4.1).
         """
         self._require_registered(hypothesis_id)
         stage = self._stage.get(hypothesis_id)
@@ -244,7 +244,7 @@ class ResearchEngine:
         return stage
 
     def history(self, hypothesis_id: HypothesisId) -> Sequence[StageTransition]:
-        """Every recorded transition for one hypothesis, in order (doc 08 s4.3)."""
+        """Every recorded transition for one hypothesis, in order (doc 08 §4.3)."""
         return tuple(t for t in self._log if t.hypothesis_id == hypothesis_id)
 
     def transitions(self) -> Sequence[StageTransition]:
@@ -261,7 +261,7 @@ class ResearchEngine:
         approval: Approval | None = None,
         risk_verdict: RiskVerdict | None = None,
     ) -> StageTransition:
-        """Advance a hypothesis exactly one rung, if the boundary's gate approves (doc 08 s4, s7).
+        """Advance a hypothesis exactly one rung, if the boundary's gate approves (doc 08 §4, §7).
 
         The current stage must have a rung above it (a terminal or top-of-ladder hypothesis is
         refused with a :class:`ContractViolation` --- that is a structural misuse, not a
@@ -311,7 +311,7 @@ class ResearchEngine:
             gate_decision=decision,
         )
 
-    # -- Demotion (down the ladder, reversible, doc 08 s4.3 / s8) --------------
+    # -- Demotion (down the ladder, reversible, doc 08 §4.3 / §8) --------------
 
     def demote(
         self,
@@ -320,13 +320,13 @@ class ResearchEngine:
         to_stage: LifecycleStage,
         reason: str,
     ) -> StageTransition:
-        """Move a deployed strategy back down the ladder (doc 08 s4.3, s8).
+        """Move a deployed strategy back down the ladder (doc 08 §4.3, §8).
 
         Demotion is a first-class, reversible transition --- the mechanism a decayed or
         misbehaving strategy uses to retreat to a cheaper, safer stage. The source must be a
         deployed/paper stage and the target a *strictly lower* stage no lower than historical
         validation ("back to research", never back to a mere idea). This is the seam the decay
-        detector (doc 08 s8) drives.
+        detector (doc 08 §8) drives.
         """
         current = self.stage_of(hypothesis_id)
         if _LADDER_INDEX.get(current, -1) < _DEPLOYMENT_FLOOR_INDEX:
@@ -360,14 +360,14 @@ class ResearchEngine:
         reason: str,
         evidence_runs: Sequence[RunId] = (),
     ) -> StageTransition:
-        """Record a hypothesis as invalidated --- a normal, valuable research outcome (doc 08 s4).
+        """Record a hypothesis as invalidated --- a normal, valuable research outcome (doc 08 §4).
 
         Invalidation is available from the research, validation, and paper stages (where a test
         can *fail*); capital stages do not invalidate --- they :meth:`demote` or :meth:`retire`,
         because a strategy that traded real capital is never retroactively "never true". When a
         knowledge base is wired and ``evidence_runs`` are supplied, a durable
         :class:`~athena.research.knowledge.FailureRecord` is deposited so the dead end is
-        preserved and queryable (doc 07 s7.4) --- failures are knowledge, never silently
+        preserved and queryable (doc 07 §7.4) --- failures are knowledge, never silently
         dropped.
         """
         current = self.stage_of(hypothesis_id)
@@ -398,7 +398,7 @@ class ResearchEngine:
         return transition
 
     def retire(self, hypothesis_id: HypothesisId, *, reason: str) -> StageTransition:
-        """Permanently decommission a deployed strategy (doc 08 s4.1, s8).
+        """Permanently decommission a deployed strategy (doc 08 §4.1, §8).
 
         Retirement is the terminal counterpart of demotion for a strategy whose edge is gone
         for good --- reachable only from a paper/deployed stage. Re-exploring a retired idea is
@@ -428,7 +428,7 @@ class ResearchEngine:
         if hypothesis_id not in self._registry:
             raise ContractViolation(
                 f"hypothesis {hypothesis_id} is not registered; registration precedes "
-                "every lifecycle action (doc 07 s6.4)"
+                "every lifecycle action (doc 07 §6.4)"
             )
 
     def _rung_above(self, stage: LifecycleStage) -> LifecycleStage:

@@ -252,6 +252,43 @@ def test_derived_hypothesis_needs_a_registered_parent() -> None:
         )
 
 
+def test_registry_descendants_are_the_transitive_closure() -> None:
+    # root -> child_a -> grandchild; root -> child_b; plus an unrelated root.
+    registry = _registry_with_hypothesis()
+    for hid, parent in [
+        ("hyp-child-a", _HYP.value),
+        ("hyp-child-b", _HYP.value),
+        ("hyp-grandchild", "hyp-child-a"),
+    ]:
+        registry.register(
+            HypothesisRecord(
+                hypothesis_id=HypothesisId(hid),
+                statement=f"derived {hid}",
+                origin=HypothesisOrigin.OBSERVATION,
+                parent_id=HypothesisId(parent),
+            )
+        )
+    registry.register(
+        HypothesisRecord(
+            hypothesis_id=HypothesisId("hyp-unrelated"),
+            statement="a separate lineage",
+            origin=HypothesisOrigin.RESEARCHER,
+        )
+    )
+
+    # Transitive, sorted, excludes the root and the unrelated lineage.
+    assert registry.descendants(_HYP) == (
+        HypothesisId("hyp-child-a"),
+        HypothesisId("hyp-child-b"),
+        HypothesisId("hyp-grandchild"),
+    )
+    # A leaf has no descendants; an intermediate node returns only what is below it.
+    assert registry.descendants(HypothesisId("hyp-grandchild")) == ()
+    assert registry.descendants(HypothesisId("hyp-child-a")) == (
+        HypothesisId("hyp-grandchild"),
+    )
+
+
 def test_legal_status_transition_is_recorded() -> None:
     registry = _registry_with_hypothesis()
     registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION)
