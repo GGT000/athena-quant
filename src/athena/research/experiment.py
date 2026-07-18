@@ -286,7 +286,10 @@ class HypothesisStatus(StrEnum):
     RETIRED = "retired"
 
 
-# The legal status transitions (doc 07 §6.2). INVALIDATED and RETIRED are terminal.
+# The legal status transitions (doc 07 s6.2, doc 08 s4.3). Promotions climb one rung at a
+# time; demotions are reversible (a validated idea can return to research, a deployed idea can
+# have capital withdrawn) because the lifecycle is deliberately not a one-way ratchet. Only
+# INVALIDATED and RETIRED are terminal.
 _LEGAL_TRANSITIONS: Mapping[HypothesisStatus, frozenset[HypothesisStatus]] = {
     HypothesisStatus.PROPOSED: frozenset(
         {HypothesisStatus.UNDER_VALIDATION, HypothesisStatus.INVALIDATED}
@@ -295,9 +298,20 @@ _LEGAL_TRANSITIONS: Mapping[HypothesisStatus, frozenset[HypothesisStatus]] = {
         {HypothesisStatus.VALIDATED, HypothesisStatus.INVALIDATED}
     ),
     HypothesisStatus.VALIDATED: frozenset(
-        {HypothesisStatus.DEPLOYED, HypothesisStatus.RETIRED, HypothesisStatus.INVALIDATED}
+        {
+            HypothesisStatus.DEPLOYED,
+            HypothesisStatus.UNDER_VALIDATION,
+            HypothesisStatus.RETIRED,
+            HypothesisStatus.INVALIDATED,
+        }
     ),
-    HypothesisStatus.DEPLOYED: frozenset({HypothesisStatus.RETIRED}),
+    HypothesisStatus.DEPLOYED: frozenset(
+        {
+            HypothesisStatus.VALIDATED,
+            HypothesisStatus.UNDER_VALIDATION,
+            HypothesisStatus.RETIRED,
+        }
+    ),
     HypothesisStatus.INVALIDATED: frozenset(),
     HypothesisStatus.RETIRED: frozenset(),
 }

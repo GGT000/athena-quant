@@ -273,6 +273,41 @@ def test_terminal_status_cannot_be_left() -> None:
         registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION)
 
 
+def test_reversible_demotion_transitions_are_legal() -> None:
+    # doc 08 s4.3: the lifecycle is not a one-way ratchet. A validated idea can return to
+    # research and a deployed idea can have capital withdrawn, but the terminal outcomes stay
+    # terminal.
+    registry = _registry_with_hypothesis()
+    registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION)
+    registry.set_status(_HYP, HypothesisStatus.VALIDATED)
+    # validated -> back to research
+    assert registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION).status is (
+        HypothesisStatus.UNDER_VALIDATION
+    )
+    registry.set_status(_HYP, HypothesisStatus.VALIDATED)
+    registry.set_status(_HYP, HypothesisStatus.DEPLOYED)
+    # deployed -> capital withdrawn back to validated
+    assert registry.set_status(_HYP, HypothesisStatus.VALIDATED).status is (
+        HypothesisStatus.VALIDATED
+    )
+    registry.set_status(_HYP, HypothesisStatus.DEPLOYED)
+    # deployed -> returned to research
+    assert registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION).status is (
+        HypothesisStatus.UNDER_VALIDATION
+    )
+
+
+def test_deployed_cannot_be_invalidated_only_demoted_or_retired() -> None:
+    # A strategy that traded real capital is never retroactively "never true": DEPLOYED has no
+    # edge to INVALIDATED (it demotes or retires instead).
+    registry = _registry_with_hypothesis()
+    registry.set_status(_HYP, HypothesisStatus.UNDER_VALIDATION)
+    registry.set_status(_HYP, HypothesisStatus.VALIDATED)
+    registry.set_status(_HYP, HypothesisStatus.DEPLOYED)
+    with pytest.raises(ContractViolation):
+        registry.set_status(_HYP, HypothesisStatus.INVALIDATED)
+
+
 # --- Manager: only writer, hypothesis gating, comparison (doc 07 §3, §6.4, §9)
 def test_manager_records_a_run_against_a_registered_hypothesis() -> None:
     manager = _manager()

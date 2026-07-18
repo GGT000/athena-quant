@@ -66,6 +66,12 @@ from athena.research.knowledge import (
     ResultVerdict,
     Robustness,
 )
+from athena.research.lifecycle import (
+    LifecycleStage,
+    ResearchEngine,
+    StageTransition,
+    TransitionKind,
+)
 from athena.research.multiple_testing import (
     ExpectedMaxBar,
     MultipleTestingAccountant,
@@ -117,6 +123,7 @@ __all__ = [
     "KnowledgeBase",
     "KnowledgeLink",
     "Lineage",
+    "LifecycleStage",
     "MaxDrawdown",
     "Metric",
     "MetricId",
@@ -137,6 +144,7 @@ __all__ = [
     "RealizedLot",
     "RelationshipKind",
     "ResearchObservation",
+    "ResearchEngine",
     "ResultInContext",
     "ResultVerdict",
     "Robustness",
@@ -146,9 +154,11 @@ __all__ = [
     "RunSubstrate",
     "SearchBreadth",
     "SharpeRatio",
+    "StageTransition",
     "TaxModel",
     "TotalCharges",
     "TotalReturn",
+    "TransitionKind",
     "Turnover",
     "WalkForwardPolicy",
     "WalkForwardReport",
