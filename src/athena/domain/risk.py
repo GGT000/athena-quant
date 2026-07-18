@@ -179,7 +179,7 @@ class MaxPositionValueRule:
 
 
 class GrossExposureRule:
-    """Leverage limit: gross notional may not exceed a fraction of capital (doc 05 s5.3).
+    """Leverage limit: gross notional may not exceed a fraction of capital (doc 05 §5.3).
 
     The portfolio-level exposure cap that matters most once many strategies net
     into one book — it bounds *total* market exposure against capital, independent
@@ -187,7 +187,7 @@ class GrossExposureRule:
     invested with no leverage; above ``1`` permits leverage; below ``1`` forces a
     cash buffer.
 
-    Fails safe (doc 05 s5.4) when the state carries no ``capital`` (the fraction is
+    Fails safe (doc 05 §5.4) when the state carries no ``capital`` (the fraction is
     unmeasurable) or when any targeted instrument has no as-of price (the book
     cannot be valued).
     """
@@ -214,7 +214,7 @@ class GrossExposureRule:
 
 
 class SectorConcentrationRule:
-    """Concentration limit on aggregate sector weight (doc 05 s5.3).
+    """Concentration limit on aggregate sector weight (doc 05 §5.3).
 
     Where :class:`MaxWeightRule` bounds a single instrument, this bounds a whole
     *sector*: the summed notional of every held instrument in one sector may not
@@ -222,7 +222,7 @@ class SectorConcentrationRule:
     multi-strategy book most needs, since independent strategies can unknowingly
     crowd into the same sector.
 
-    Fails safe (doc 05 s5.4) when the state carries no ``sectors`` mapping, when a
+    Fails safe (doc 05 §5.4) when the state carries no ``sectors`` mapping, when a
     targeted instrument is missing from that mapping (its sector is unknown, so its
     contribution cannot be attributed), or when any targeted instrument has no
     as-of price.

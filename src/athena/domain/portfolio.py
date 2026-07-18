@@ -7,7 +7,7 @@ a target portfolio; it never approves one — the independent Risk Engine dispos
 §5), and nothing reaches the broker without that verdict. This module builds only the
 *proposal* half; the risk gate is a separate subsystem (the next slice).
 
-Two decisions compose here (doc 05 s4.2): **capital allocation across strategies** and
+Two decisions compose here (doc 05 §4.2): **capital allocation across strategies** and
 **within-allocation construction**. The single-strategy :class:`PortfolioEngine` is the
 degenerate case — all capital funds the one strategy. The
 :class:`MultiStrategyPortfolioEngine` is the general case: it splits capital across
@@ -15,7 +15,7 @@ strategies via a pluggable :class:`~athena.domain.allocation.CapitalAllocation`,
 each strategy's slice through the same :class:`PortfolioConstructor`, and **nets** the
 per-strategy targets into one coherent book. Construction — mapping weights + capital +
 as-of prices to integer share targets — is a pluggable :class:`PortfolioConstructor`,
-exactly as doc 05 s4.2 requires.
+exactly as doc 05 §4.2 requires.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _apply_constraints(
     """Fold the construction constraints over a proposed target, in order.
 
     Each constraint may reshape the book or raise if it cannot be satisfied
-    (doc 05 s4.3). Applied to the final book so a cap means the same thing whether
+    (doc 05 §4.3). Applied to the final book so a cap means the same thing whether
     one strategy or many produced it.
     """
     for constraint in constraints:
@@ -132,11 +132,11 @@ class WeightedConstructor:
 
 
 class PortfolioEngine:
-    """Proposes a target portfolio from a single strategy's intent (doc 05 s4).
+    """Proposes a target portfolio from a single strategy's intent (doc 05 §4).
 
     Holds the total capital and a pluggable construction method. It *proposes*
     only — the target it returns is unapproved until the Risk Engine validates it
-    (doc 05 s4.5). This is the degenerate, single-strategy case of allocation: the
+    (doc 05 §4.5). This is the degenerate, single-strategy case of allocation: the
     full capital funds the one strategy. Running several strategies at once — where
     *how much each gets* becomes a research question — is the
     :class:`MultiStrategyPortfolioEngine`.
@@ -166,7 +166,7 @@ class PortfolioEngine:
 
 
 class MultiStrategyPortfolioEngine:
-    """Proposes one target book from many strategies' intents (doc 05 s4.2).
+    """Proposes one target book from many strategies' intents (doc 05 §4.2).
 
     This is where "many concurrent strategies" becomes a single, coherent
     proposal. It composes the two portfolio decisions explicitly:
@@ -180,14 +180,14 @@ class MultiStrategyPortfolioEngine:
 
     The per-strategy targets are then **netted**: quantities for the same instrument
     are summed into one book, so two strategies that both want an instrument express
-    a single combined position rather than two competing orders (doc 05 s4.2). v1 is
+    a single combined position rather than two competing orders (doc 05 §4.2). v1 is
     long-only, so netting is summation; opposing (long/short) netting is the
     designed-for extension. Netting is order-independent — strategies are combined in
     sorted-id order purely for deterministic construction, and addition commutes — so
     the proposed book is identical regardless of strategy iteration order.
 
     Like :class:`PortfolioEngine`, it *proposes* only: the netted book is unapproved
-    until the independent Risk Engine validates it (doc 05 s5). It never nets away a
+    until the independent Risk Engine validates it (doc 05 §5). It never nets away a
     risk concern — netting is a construction step, and the gate still sees the final
     book.
     """
@@ -214,7 +214,7 @@ class MultiStrategyPortfolioEngine:
 
     @property
     def allocation_version(self) -> str:
-        """The wired allocation policy's version, for the run record (doc 03 s10)."""
+        """The wired allocation policy's version, for the run record (doc 03 §10)."""
         return self._allocation.version
 
     def propose(
@@ -238,7 +238,7 @@ class MultiStrategyPortfolioEngine:
             target = self._constructor.construct(intents[sid], prices, slice_capital)
             for symbol, quantity in target.quantities.items():
                 netted[symbol] = netted.get(symbol, 0) + quantity
-        # Constraints apply to the final, netted book (doc 05 s4.3): a cap means the
+        # Constraints apply to the final, netted book (doc 05 §4.3): a cap means the
         # same thing whether one strategy or ten produced the target.
         return _apply_constraints(
             TargetPortfolio(quantities=netted), self._constraints, prices, self._capital

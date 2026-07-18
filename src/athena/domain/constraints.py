@@ -1,10 +1,10 @@
-"""Construction constraints — shaping the *proposal*, not gating it (doc 05 s4.3).
+"""Construction constraints — shaping the *proposal*, not gating it (doc 05 §4.3).
 
 A construction constraint is a rule the Portfolio Engine applies to a *proposed* target
 before it leaves the engine: an investable-universe restriction, a diversification cap on
 the number of holdings, a per-position size ceiling. These are deliberately **distinct from
-risk limits** (doc 05 s4.3, s5): a risk limit is an independent, unbypassable gate that
-*rejects* a target it deems unsafe (doc 05 s5.4); a construction constraint is part of *how
+risk limits** (doc 05 §4.3, §5): a risk limit is an independent, unbypassable gate that
+*rejects* a target it deems unsafe (doc 05 §5.4); a construction constraint is part of *how
 the portfolio is built* — it shapes the proposal the engine emits, or refuses to emit one at
 all when the constraint cannot be honoured. The same numeric idea (e.g. a per-position size
 limit) can legitimately appear on both sides: construction may proactively *size within* a
@@ -12,7 +12,7 @@ ceiling, while risk independently *rejects* anything above one. Keeping the two 
 separate subsystems is what prevents a construction preference from being mistaken for a
 safety guarantee.
 
-Two postures, matching doc 05 s9 ("fail loud in research"):
+Two postures, matching doc 05 §9 ("fail loud in research"):
 
 - **Shape** — a constraint may return a modified target (e.g. a position sized down to fit a
   ceiling). Shaping never *invents* exposure; it only reduces.
@@ -39,7 +39,7 @@ from athena.foundation.core.identifiers import Symbol
 
 
 class ConstructionConstraint(Protocol):
-    """A pluggable rule applied to a proposed target during construction (doc 05 s4.3).
+    """A pluggable rule applied to a proposed target during construction (doc 05 §4.3).
 
     Given the proposed target, the as-of prices, and the total capital, returns a
     (possibly reshaped) target, or raises :class:`ContractViolation` if the
@@ -56,7 +56,7 @@ class ConstructionConstraint(Protocol):
 
 
 class InvestableUniverse:
-    """Restrict the book to an allowed set of instruments (doc 05 s4.3).
+    """Restrict the book to an allowed set of instruments (doc 05 §4.3).
 
     A target that names any instrument outside the allowed set is a
     misconfiguration — a strategy reaching for something the portfolio is not
@@ -89,7 +89,7 @@ class InvestableUniverse:
 
 
 class MaxHoldings:
-    """Cap the number of distinct positions in the book (doc 05 s4.3).
+    """Cap the number of distinct positions in the book (doc 05 §4.3).
 
     A diversification/operational ceiling. When a target holds more names than the
     cap allows it *halts loudly*: there is no defensible, deterministic way to
@@ -119,7 +119,7 @@ class MaxHoldings:
 
 
 class PositionValueCap:
-    """Size every position down to a per-name notional ceiling (doc 05 s4.3).
+    """Size every position down to a per-name notional ceiling (doc 05 §4.3).
 
     A *shaping* constraint: for each holding it computes the largest whole-lot share
     count whose notional does not exceed ``max_value`` and reduces the position to it
@@ -131,7 +131,7 @@ class PositionValueCap:
     This is deliberately the construction-side twin of
     :class:`~athena.domain.risk.MaxPositionValueRule`: construction sizes *within* the
     ceiling proactively; risk independently *rejects* anything above one. The two are
-    separate subsystems on purpose (doc 05 s4.3).
+    separate subsystems on purpose (doc 05 §4.3).
     """
 
     def __init__(self, *, max_value: Decimal, lot_size: int = 1) -> None:

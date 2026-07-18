@@ -1,27 +1,27 @@
 """The Backtesting Engine — the research-mode *driver* over simulated time (doc 03).
 
 The engine drives the real core exactly as the Live Runtime will drive it in paper/live
-(doc 03 s2); the two are peers (doc 01 s7 rule 11). It owns no strategy logic — it only
+(doc 03 §2); the two are peers (doc 01 §7 rule 11). It owns no strategy logic — it only
 sequences the loop that binds a decision instant ``K`` to a simulated clock and threads
 the point-in-time data, the strategy (or strategies), the Portfolio Engine, and the broker
-together (doc 03 s6):
+together (doc 03 §6):
 
     for each session close K in the calendar:
         advance the simulated clock to K            (K becomes "now")
         settle any fills that have become feasible   (decide-on-close / fill-at-next-open)
-        observe the market strictly as of K          (no-lookahead seam, doc 02 s7)
-        ask the strategy/strategies for intent       (pure functions, doc 04 s5)
+        observe the market strictly as of K          (no-lookahead seam, doc 02 §7)
+        ask the strategy/strategies for intent       (pure functions, doc 04 §5)
         propose an absolute target from that intent  (Portfolio Engine, doc 05)
-        validate the target — approve or reject      (independent Risk gate, doc 05 s5)
+        validate the target — approve or reject      (independent Risk gate, doc 05 §5)
         diff approved target vs holdings, route it   (decide-on-close / fill-at-next-open)
 
 The engine reads no wall-clock and never branches on run mode: it is handed a
 :class:`SimulatedClock` and simulated edges by the composition root, and that wiring —
-not any internal flag — is what makes it a backtest (doc 01 s10).
+not any internal flag — is what makes it a backtest (doc 01 §10).
 
 Sizing is not the engine's concern: it delegates to the injected Portfolio Engine
 (doc 05), which *proposes* an absolute target. The independent Risk Engine then approves or
-rejects that target (doc 05 s5); only an approved target is diffed against holdings and
+rejects that target (doc 05 §5); only an approved target is diffed against holdings and
 routed. No path reaches the broker without a verdict.
 
 Two drivers share this loop verbatim so their guarantees are one implementation, not two:
@@ -60,7 +60,7 @@ _Decide = Callable[[datetime, Observation, Mapping[Symbol, Decimal]], TargetPort
 
 @dataclass(frozen=True, slots=True)
 class RejectedTarget:
-    """A target the Risk Engine refused, recorded as first-class control flow (doc 05 s5.4)."""
+    """A target the Risk Engine refused, recorded as first-class control flow (doc 05 §5.4)."""
 
     as_of: datetime
     verdict: RiskVerdict
@@ -70,7 +70,7 @@ class RejectedTarget:
 class BacktestResult:
     """The outcome of a single deterministic backtest run.
 
-    Records every outcome honestly (doc 05 s7): the ``fills`` that occurred, the
+    Records every outcome honestly (doc 05 §7): the ``fills`` that occurred, the
     ``rejections`` where the Risk Engine refused a proposed target (a risk
     rejection is data, not an error), and the ``unfilled_orders`` that were routed
     but never filled before the calendar ended — an order submitted after the last
@@ -134,7 +134,7 @@ def _drive(
     sectors: Mapping[Symbol, str] | None,
     decide: _Decide,
 ) -> BacktestResult:
-    """The shared driver loop (doc 03 s6). Both engines run this exact sequence.
+    """The shared driver loop (doc 03 §6). Both engines run this exact sequence.
 
     ``decide`` is the only pluggable step — it turns the point-in-time observation
     into a proposed target. Everything protective (settlement invariant, anti-
@@ -150,7 +150,7 @@ def _drive(
         for fill in broker.execute_pending(as_of=k):
             fills.append(fill)
             _apply_fill(positions, fill)
-        # Settlement invariant (doc 03 s4.2): under decide-on-close / fill-at-next-
+        # Settlement invariant (doc 03 §4.2): under decide-on-close / fill-at-next-
         # open, every order routed at a prior decision instant has a next-open
         # strictly before this close, so it has just settled above. Assert it rather
         # than trust it: a future fill convention that left an order pending across
@@ -164,7 +164,7 @@ def _drive(
         observation = _observe(market_data, universe, k)
         prices = {symbol: bar.close for symbol, bar in observation.bars.items()}
         target = decide(k, observation, prices)
-        # RISK GATE (doc 05 s5) — the independent, unbypassable verdict sits here,
+        # RISK GATE (doc 05 §5) — the independent, unbypassable verdict sits here,
         # between proposal and routing. There is *no* code path from a proposed
         # target to the broker that does not pass through this verdict, in either
         # the single- or multi-strategy driver.
@@ -175,7 +175,7 @@ def _drive(
             _route(broker, k, target, positions)
         else:
             # Rejection is normal control flow: the target is not taken, and the
-            # refusal is recorded (doc 05 s5.4).
+            # refusal is recorded (doc 05 §5.4).
             rejections.append(RejectedTarget(as_of=k, verdict=verdict))
     # Orders routed at the final close have no next-open to fill against; they are
     # surfaced, not silently dropped.
@@ -187,7 +187,7 @@ def _drive(
 
 
 class BacktestingEngine:
-    """Drives the core over a fixed calendar of session closes (doc 03 s6).
+    """Drives the core over a fixed calendar of session closes (doc 03 §6).
 
     Constructed entirely by the composition root from injected edges. ``strategy``
     is exposed as a public attribute so wiring can be verified — the same instance
@@ -240,7 +240,7 @@ class BacktestingEngine:
 class MultiStrategyBacktestingEngine:
     """Drives many concurrent strategies through one portfolio and one risk gate.
 
-    The many-strategy peer of :class:`BacktestingEngine` (doc 05 s2, s4.2). Each
+    The many-strategy peer of :class:`BacktestingEngine` (doc 05 §2, §4.2). Each
     session close it asks *every* strategy for its intent as-of ``K``, hands the set
     to a :class:`MultiStrategyPortfolioEngine` that allocates capital across them and
     nets their targets into one book, and passes that single book through the same

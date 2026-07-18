@@ -286,7 +286,7 @@ class HypothesisStatus(StrEnum):
     RETIRED = "retired"
 
 
-# The legal status transitions (doc 07 s6.2, doc 08 s4.3). Promotions climb one rung at a
+# The legal status transitions (doc 07 §6.2, doc 08 §4.3). Promotions climb one rung at a
 # time; demotions are reversible (a validated idea can return to research, a deployed idea can
 # have capital withdrawn) because the lifecycle is deliberately not a one-way ratchet. Only
 # INVALIDATED and RETIRED are terminal.
