@@ -25,8 +25,16 @@ from decimal import Decimal
 import pytest
 
 from athena.data.market_data import Bar, InMemoryMarketData
-from athena.execution.broker import Broker, BrokerCapabilities, Order, OrderSide, SimulatedBroker
+from athena.execution.broker import (
+    Broker,
+    BrokerCapabilities,
+    Fill,
+    Order,
+    OrderSide,
+    SimulatedBroker,
+)
 from athena.execution.paper import PaperBroker
+from athena.execution.upstox import UpstoxBroker, VenueFill
 from athena.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
@@ -99,7 +107,85 @@ def _paper_case() -> BrokerContractCase:
     )
 
 
-_ADAPTER_BUILDERS: list[Callable[[], BrokerContractCase]] = [_simulated_case, _paper_case]
+class _FakeUpstoxTransport:
+    """An in-memory stand-in for the real Upstox transport (doc 06 §5.2).
+
+    It simulates the venue side of the seam — assigning order ids, reporting fills at
+    the same decide-on-close / fill-at-next-open convention (doc 03 §4.2), and holding
+    an authoritative position book — so the *real* :class:`UpstoxBroker` logic (lifecycle
+    tracking, fill de-duplication, error translation) is exercised over it with no
+    network. Fills are reported cumulatively-once; the adapter's de-dupe guard is what
+    protects against a re-report, exactly as it would against the real venue.
+    """
+
+    def __init__(self, market_data: InMemoryMarketData) -> None:
+        self._md = market_data
+        self._orders: dict[str, tuple[Order, datetime]] = {}
+        self._settled: set[str] = set()
+        self._book: dict[Symbol, int] = {}
+        self._counter = 0
+
+    def refresh_token(self) -> None:
+        return None
+
+    def place_order(self, order: Order, submitted_at: datetime) -> str:
+        self._counter += 1
+        order_id = f"UP-{self._counter}"
+        self._orders[order_id] = (order, submitted_at)
+        return order_id
+
+    def poll_fills(self, as_of: datetime) -> list[VenueFill]:
+        fills: list[VenueFill] = []
+        for order_id, (order, submitted_at) in self._orders.items():
+            if order_id in self._settled:
+                continue
+            quote = self._md.first_open_after(order.symbol, submitted_at)
+            if quote is None or quote.at > as_of:
+                continue
+            self._settled.add(order_id)
+            signed = order.quantity if order.side is OrderSide.BUY else -order.quantity
+            self._book[order.symbol] = self._book.get(order.symbol, 0) + signed
+            fills.append(
+                VenueFill(
+                    order_id=order_id,
+                    fill=Fill(
+                        symbol=order.symbol,
+                        side=order.side,
+                        quantity=order.quantity,
+                        price=quote.price,
+                        fill_time=quote.at,
+                    ),
+                )
+            )
+        return fills
+
+    def positions(self) -> dict[Symbol, int]:
+        return {symbol: quantity for symbol, quantity in self._book.items() if quantity != 0}
+
+
+def _upstox_case() -> BrokerContractCase:
+    # The real UpstoxBroker over a fake transport: broker-neutral logic exercised with
+    # no network, proving the live adapter satisfies the identical contract (doc 06 §5.4).
+    transport = _FakeUpstoxTransport(
+        InMemoryMarketData([_bar(1, open_="100"), _bar(2, open_="102")])
+    )
+    submit_at, before_fill, at_fill = _lifecycle_instants()
+    return BrokerContractCase(
+        name="upstox",
+        broker=UpstoxBroker(transport),
+        symbol=_SYM,
+        buy_quantity=10,
+        submit_at=submit_at,
+        before_fill=before_fill,
+        at_fill=at_fill,
+    )
+
+
+_ADAPTER_BUILDERS: list[Callable[[], BrokerContractCase]] = [
+    _simulated_case,
+    _paper_case,
+    _upstox_case,
+]
 _IDS = [builder().name for builder in _ADAPTER_BUILDERS]
 
 
