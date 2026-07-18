@@ -9,11 +9,13 @@ simulated clock + simulated edges (backtest) or a wall clock + live edges
 
 The startup sequence is fixed and validated (doc 09 §4.2). Steps 1-4 and 8 always
 construct the foundation spine; steps 5-7 (edges, core, driver) construct the
-research pipeline *when the backtest edges are injected*, and remain inert
-extension points otherwise (the Phase-0 foundation-only application, and paper/live
-until the Live Runtime lands in Phase 4). The sequence itself is written out in full
-so the *order* — the thing every guarantee above depends on — is legible and
-testable from the start.
+research pipeline *when the pipeline edges are injected*, and remain inert
+extension points otherwise (the Phase-0 foundation-only application). The driver
+step realises mode by wiring: a simulated clock + simulated edges builds a
+backtesting engine, a wall clock + live edges builds a Live Runtime, and no
+subsystem above ever learns which. The sequence itself is written out in full so
+the *order* — the thing every guarantee above depends on — is legible and testable
+from the start.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from datetime import datetime
 
 from athena.data.market_data import MarketDataPort
 from athena.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
+from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime
 from athena.domain.portfolio import MultiStrategyPortfolioEngine, PortfolioEngine
 from athena.domain.risk import RiskEngine
 from athena.domain.strategy import Strategy
@@ -58,7 +61,12 @@ from athena.foundation.monitoring.core import (
 # pure *wiring* decision, resolved here — never a branch a subsystem above takes.
 _StrategySource = Strategy | Mapping[StrategyId, Strategy]
 _PortfolioSource = PortfolioEngine | MultiStrategyPortfolioEngine
-_Driver = BacktestingEngine | MultiStrategyBacktestingEngine
+_Driver = (
+    BacktestingEngine
+    | MultiStrategyBacktestingEngine
+    | LiveRuntime
+    | MultiStrategyLiveRuntime
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,13 +74,14 @@ class Application:
     """The fully-constructed, ready-to-run object graph.
 
     Always holds the foundation spine (validated config, resolved mode, injected
-    clock, event bus, logger, and health monitor). ``driver`` is the run's engine —
-    a :class:`BacktestingEngine` (single strategy) or a
-    :class:`MultiStrategyBacktestingEngine` (a mapping of strategies) when backtest
-    edges are wired, and ``None`` for a foundation-only application or until the Live
-    Runtime lands (Phase 4). Single- vs multi-strategy is a wiring choice, not a code
-    branch: the same startup sequence produces either driver from the edges supplied.
-    It is always constructed here, never by the subsystems themselves.
+    clock, event bus, logger, and health monitor). ``driver`` is the run's engine:
+    a :class:`BacktestingEngine` / :class:`MultiStrategyBacktestingEngine` when a
+    simulated clock and backtest edges are wired, a :class:`LiveRuntime` /
+    :class:`MultiStrategyLiveRuntime` when a wall clock and live edges are wired, and
+    ``None`` for a foundation-only application. Both backtest-vs-live *and* single-vs
+    multi-strategy are wiring choices, not code branches: the same startup sequence
+    produces whichever driver the edges supplied imply. It is always constructed
+    here, never by the subsystems themselves.
     """
 
     config: AthenaConfig
@@ -132,9 +141,9 @@ class CompositionRoot:
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
         install_decimal_context()  # step 0 — pin Decimal precision before any math
-        self._validate_research_wiring()  # fail loud on partial wiring, before anything
         config = self._load_and_validate_config()  # step 1
         mode = config.run_mode  # step 2 — data-driven selection, not a branch
+        self._validate_research_wiring(mode)  # fail loud on partial wiring, before construction
         self._resolve_secrets(config, mode)  # step 3
         clock = self._construct_clock(config, mode)  # step 4
         edges = self._construct_edges(config, mode)  # step 5 — Phase 1/4
@@ -152,38 +161,52 @@ class CompositionRoot:
         )
 
     # --- Wiring coherence -------------------------------------------------
-    def _validate_research_wiring(self) -> None:
+    def _validate_research_wiring(self, mode: RunMode) -> None:
         """Reject a half-wired research pipeline before anything constructs.
 
         The research pipeline (edges + core + driver inputs) is one coherent unit:
         a market-data provider and a broker, a *strategy source*, a Portfolio Engine
-        and a Risk Engine, and the universe + calendar that bound a run. Either
-        *none* of these are injected (the foundation-only application) or *all* of
-        them are. A partial set — say a market-data provider but no broker — would
-        otherwise collapse silently to ``driver=None``, contradicting the
-        composition-root ethos that construction is total and validated before the
-        first tick (doc 09 §4.2). Missing pieces are named so the mistake is obvious.
+        and a Risk Engine, and the universe that bounds a run. Either *none* of these
+        are injected (the foundation-only application) or *all* of them are. A partial
+        set — say a market-data provider but no broker — would otherwise collapse
+        silently to ``driver=None``, contradicting the composition-root ethos that
+        construction is total and validated before the first tick (doc 09 §4.2).
+        Missing pieces are named so the mistake is obvious.
 
         The strategy source is *exactly one* of a single ``strategy`` or a
         ``strategies`` mapping — single- vs multi-strategy is a wiring decision, and
         supplying both is a contradiction the root rejects rather than silently
         favouring one. ``sectors`` is optional reference data, not part of the group.
+
+        ``calendar`` is a *backtest-only* driver input: a backtest replays a fixed
+        span of historical decision instants, so it belongs in the group for backtest
+        runs. Paper/live runs are tick-driven — an external scheduler supplies each
+        wall-clock instant — so a calendar is not merely optional there but wrong, and
+        wiring one is rejected loudly rather than silently ignored. This is why the
+        coherence check is resolved *after* the mode is known (doc 01 §10 parity: the
+        pipeline is identical across modes; only the time source differs).
         """
         if self._strategy is not None and self._strategies is not None:
             raise ConfigurationError(
                 "supply exactly one strategy source: a single `strategy` or a "
                 "`strategies` mapping, not both"
             )
+        if mode is not RunMode.BACKTEST and self._calendar is not None:
+            raise ConfigurationError(
+                "a calendar is a backtest-only driver input; paper/live runs are "
+                "tick-driven and must not wire a calendar"
+            )
         strategy_source = self._strategy if self._strategy is not None else self._strategies
-        group = {
+        group: dict[str, object | None] = {
             "market_data": self._market_data,
             "broker": self._broker,
             "strategy": strategy_source,
             "portfolio": self._portfolio,
             "risk": self._risk,
             "universe": self._universe,
-            "calendar": self._calendar,
         }
+        if mode is RunMode.BACKTEST:
+            group["calendar"] = self._calendar
         supplied = [name for name, value in group.items() if value is not None]
         if not supplied or len(supplied) == len(group):
             return
@@ -260,12 +283,12 @@ class CompositionRoot:
         source = self._resolve_strategy_source()
         if source is None:
             raise ConfigurationError(
-                "backtest core requires an injected strategy or strategies mapping"
+                "research core requires an injected strategy or strategies mapping"
             )
         if self._portfolio is None:
-            raise ConfigurationError("backtest core requires an injected portfolio engine")
+            raise ConfigurationError("research core requires an injected portfolio engine")
         if self._risk is None:
-            raise ConfigurationError("backtest core requires an injected risk engine")
+            raise ConfigurationError("research core requires an injected risk engine")
         return (source, self._portfolio, self._risk)
 
     def _resolve_strategy_source(self) -> _StrategySource | None:
@@ -289,60 +312,128 @@ class CompositionRoot:
         edges: tuple[MarketDataPort, Broker] | None,
         core: tuple[_StrategySource, _PortfolioSource, RiskEngine] | None,
     ) -> _Driver | None:
-        """Construct the driver: the Backtesting Engine (simulated time) or, in
-        Phase 4, the Live Runtime (wall-clock time), plus the Execution Engine
-        wired to the broker port (docs 03/06).
+        """Construct the driver: the Backtesting Engine (simulated time) or the Live
+        Runtime (wall-clock time), plus the Execution Engine wired to the broker port
+        (docs 03/06).
 
-        Mode is honoured by *wiring*, not branching: given backtest edges and a
-        backtest mode this returns a :class:`BacktestingEngine` (single strategy) or
+        Mode is honoured by *wiring*, not branching. Given backtest edges and a
+        backtest mode, this returns a :class:`BacktestingEngine` (single strategy) or
         a :class:`MultiStrategyBacktestingEngine` (a strategies mapping) bound to the
-        injected :class:`SimulatedClock`; paper/live wait for the Live Runtime and
-        return ``None`` for now; and with no edges there is no driver. Single- vs
-        multi-strategy is dispatched on the *shape* of the injected source, so the
-        arity is a wiring decision the driver step resolves, never a code branch a
-        subsystem above takes.
+        injected :class:`SimulatedClock`; given live edges and a paper/live mode it
+        returns a :class:`LiveRuntime` / :class:`MultiStrategyLiveRuntime` bound to the
+        wall :class:`SystemClock`; and with no edges there is no driver. Both the
+        backtest-vs-live *and* single-vs-multi choices are dispatched on wiring — the
+        run mode and the *shape* of the injected source — never a code branch a
+        subsystem above takes. The pipeline handed to either driver is identical; only
+        the time source and the presence of a fixed replay calendar differ.
         """
         if edges is None or core is None:
             return None
-        if mode is not RunMode.BACKTEST:
-            # The Live Runtime is the paper/live peer driver (doc 01 §7 rule 11),
-            # deferred to Phase 4. No backtest driver is built for those modes.
-            return None
+        if self._universe is None:
+            raise ConfigurationError("a research driver requires a universe")
         market_data, broker = edges
         source, portfolio, risk = core
-        if self._universe is None or self._calendar is None:
-            raise ConfigurationError("backtest driver requires a universe and a calendar")
+        if mode is RunMode.BACKTEST:
+            return self._construct_backtest_driver(
+                clock, market_data, broker, source, portfolio, risk, self._universe
+            )
+        return self._construct_live_driver(
+            clock, market_data, broker, source, portfolio, risk, self._universe
+        )
+
+    def _construct_backtest_driver(
+        self,
+        clock: Clock,
+        market_data: MarketDataPort,
+        broker: Broker,
+        source: _StrategySource,
+        portfolio: _PortfolioSource,
+        risk: RiskEngine,
+        universe: Sequence[Symbol],
+    ) -> _Driver:
+        # A backtest replays a fixed span of historical instants on simulated time.
+        if self._calendar is None:
+            raise ConfigurationError("backtest driver requires a calendar")
         if not isinstance(clock, SimulatedClock):
             raise ConfigurationError("backtest driver requires a simulated clock")
         if isinstance(source, Mapping):
-            if not isinstance(portfolio, MultiStrategyPortfolioEngine):
-                raise ConfigurationError(
-                    "a strategies mapping requires a MultiStrategyPortfolioEngine"
-                )
             return MultiStrategyBacktestingEngine(
                 clock=clock,
                 calendar=self._calendar,
                 market_data=market_data,
                 strategies=source,
-                portfolio=portfolio,
+                portfolio=self._require_multi_portfolio(portfolio),
                 risk=risk,
                 broker=broker,
-                universe=self._universe,
+                universe=universe,
                 sectors=self._sectors,
             )
-        if not isinstance(portfolio, PortfolioEngine):
-            raise ConfigurationError("a single strategy requires a PortfolioEngine")
         return BacktestingEngine(
             clock=clock,
             calendar=self._calendar,
             market_data=market_data,
             strategy=source,
-            portfolio=portfolio,
+            portfolio=self._require_single_portfolio(portfolio),
             risk=risk,
             broker=broker,
-            universe=self._universe,
+            universe=universe,
             sectors=self._sectors,
         )
+
+    def _construct_live_driver(
+        self,
+        clock: Clock,
+        market_data: MarketDataPort,
+        broker: Broker,
+        source: _StrategySource,
+        portfolio: _PortfolioSource,
+        risk: RiskEngine,
+        universe: Sequence[Symbol],
+    ) -> _Driver:
+        # Paper/live are tick-driven: no historical calendar. An external scheduler
+        # advances the wall clock; the SystemClock built in step 4 satisfies the
+        # LiveClock port (now + assert_synced), so the runtime can fail safe on drift.
+        if not isinstance(clock, SystemClock):
+            raise ConfigurationError("live driver requires a system clock")
+        if isinstance(source, Mapping):
+            return MultiStrategyLiveRuntime(
+                clock=clock,
+                market_data=market_data,
+                strategies=source,
+                portfolio=self._require_multi_portfolio(portfolio),
+                risk=risk,
+                broker=broker,
+                universe=universe,
+                sectors=self._sectors,
+                alert_channel=self._alert_channel,
+            )
+        return LiveRuntime(
+            clock=clock,
+            market_data=market_data,
+            strategy=source,
+            portfolio=self._require_single_portfolio(portfolio),
+            risk=risk,
+            broker=broker,
+            universe=universe,
+            sectors=self._sectors,
+            alert_channel=self._alert_channel,
+        )
+
+    @staticmethod
+    def _require_multi_portfolio(portfolio: _PortfolioSource) -> MultiStrategyPortfolioEngine:
+        # Arity is a wiring decision: a strategies mapping must be paired with the
+        # many-strategy portfolio engine, never silently coerced.
+        if not isinstance(portfolio, MultiStrategyPortfolioEngine):
+            raise ConfigurationError(
+                "a strategies mapping requires a MultiStrategyPortfolioEngine"
+            )
+        return portfolio
+
+    @staticmethod
+    def _require_single_portfolio(portfolio: _PortfolioSource) -> PortfolioEngine:
+        if not isinstance(portfolio, PortfolioEngine):
+            raise ConfigurationError("a single strategy requires a PortfolioEngine")
+        return portfolio
 
     # --- Step 8 -----------------------------------------------------------
     def _wire_cross_cutting_services(

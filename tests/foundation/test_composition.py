@@ -6,6 +6,7 @@ any consumer.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -14,6 +15,7 @@ import pytest
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.domain.allocation import EqualAllocation
 from athena.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
+from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime
 from athena.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
@@ -42,6 +44,11 @@ _BACKTEST = {
 _LIVE = {
     "run_mode": "live",
     "environment": "prod",
+    "secret_refs": {BROKER_SECRET_REF: "UPSTOX_TOKEN"},
+}
+_PAPER = {
+    "run_mode": "paper",
+    "environment": "dev",
     "secret_refs": {BROKER_SECRET_REF: "UPSTOX_TOKEN"},
 }
 
@@ -233,3 +240,83 @@ def test_strategies_mapping_counts_as_a_strategy_source_in_partial_wiring() -> N
             universe=[_SYM],
             calendar=_CALENDAR,
         ).build()
+
+
+# --- Live wiring: backtest vs. paper/live is a wiring decision --------------
+def _resolver() -> MappingSecretResolver:
+    return MappingSecretResolver({"UPSTOX_TOKEN": "abc"})
+
+
+def _build_single(
+    config: Mapping[str, object],
+    *,
+    secret_resolver: MappingSecretResolver | None = None,
+    calendar: list[datetime] | None = None,
+) -> Application:
+    # Build a fresh single-strategy research pipeline (stateful edges rebuilt each
+    # call) under the given config — the only thing that varies across modes.
+    data = _market_data()
+    return CompositionRoot(
+        MappingConfigLoader(config),
+        secret_resolver=secret_resolver,
+        market_data=data,
+        broker=SimulatedBroker(data),
+        strategy=BuyAndHoldStrategy(_SYM),
+        portfolio=_single_portfolio(),
+        risk=RiskEngine(),
+        universe=[_SYM],
+        calendar=calendar,
+    ).build()
+
+
+def test_live_wiring_builds_the_single_strategy_live_runtime() -> None:
+    app = _build_single(_LIVE, secret_resolver=_resolver())
+    assert isinstance(app.driver, LiveRuntime)
+    assert isinstance(app.clock, SystemClock)
+
+
+def test_multi_strategy_live_wiring_builds_the_multi_live_runtime() -> None:
+    data = _market_data()
+    strategies = {_SID: BuyAndHoldStrategy(_SYM)}
+    app = CompositionRoot(
+        MappingConfigLoader(_LIVE),
+        secret_resolver=_resolver(),
+        market_data=data,
+        broker=SimulatedBroker(data),
+        strategies=strategies,
+        portfolio=_multi_portfolio(),
+        risk=RiskEngine(),
+        universe=[_SYM],
+    ).build()
+    assert isinstance(app.driver, MultiStrategyLiveRuntime)
+    assert app.driver.strategies == dict(strategies)
+
+
+def test_paper_wiring_builds_a_live_runtime() -> None:
+    # Paper is a distinct mode but the same tick-driven wall-clock driver as live —
+    # it fills against live data under a live clock, committing no real capital.
+    app = _build_single(_PAPER, secret_resolver=_resolver())
+    assert app.mode is RunMode.PAPER
+    assert isinstance(app.driver, LiveRuntime)
+    assert isinstance(app.clock, SystemClock)
+
+
+def test_live_is_purely_a_wiring_decision() -> None:
+    # The identical research pipeline, handed a live config (and no replay calendar)
+    # instead of a backtest config, produces the wall-clock Live Runtime in place of
+    # the simulated Backtesting Engine. Nothing in the pipeline branches on mode; only
+    # the injected clock and the presence of a calendar differ.
+    backtest = _build_single(_BACKTEST, calendar=_CALENDAR)
+    live = _build_single(_LIVE, secret_resolver=_resolver())
+    assert isinstance(backtest.driver, BacktestingEngine)
+    assert isinstance(live.driver, LiveRuntime)
+    assert type(backtest.clock) is not type(live.clock)
+
+
+def test_calendar_in_a_live_run_fails_fast() -> None:
+    # A calendar is a backtest-only input: paper/live are tick-driven, so wiring a
+    # replay calendar is a contradiction the root rejects rather than silently drops.
+    with pytest.raises(ConfigurationError, match="calendar"):
+        _build_single(_LIVE, secret_resolver=_resolver(), calendar=_CALENDAR)
+
+
