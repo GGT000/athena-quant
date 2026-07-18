@@ -155,6 +155,11 @@ class PortfolioEngine:
         self._constructor = constructor
         self._constraints = tuple(constraints)
 
+    @property
+    def capital(self) -> Decimal:
+        """The total capital the book is sized against (for the risk state / record)."""
+        return self._capital
+
     def propose(self, intent: Intent, prices: Mapping[Symbol, Decimal]) -> TargetPortfolio:
         target = self._constructor.construct(intent, prices, self._capital)
         return _apply_constraints(target, self._constraints, prices, self._capital)
@@ -201,6 +206,16 @@ class MultiStrategyPortfolioEngine:
         self._allocation = allocation
         self._constructor = constructor
         self._constraints = tuple(constraints)
+
+    @property
+    def capital(self) -> Decimal:
+        """The total capital the book is sized against (for the risk state / record)."""
+        return self._capital
+
+    @property
+    def allocation_version(self) -> str:
+        """The wired allocation policy's version, for the run record (doc 03 s10)."""
+        return self._allocation.version
 
     def propose(
         self,

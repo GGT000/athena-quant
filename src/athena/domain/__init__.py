@@ -13,6 +13,7 @@ from athena.domain.allocation import (
 from athena.domain.backtesting import (
     BacktestingEngine,
     BacktestResult,
+    MultiStrategyBacktestingEngine,
     RejectedTarget,
 )
 from athena.domain.constraints import (
@@ -86,6 +87,7 @@ __all__ = [
     "MaxPositionValueRule",
     "MaxWeightRule",
     "Momentum",
+    "MultiStrategyBacktestingEngine",
     "MultiStrategyPortfolioEngine",
     "Observation",
     "PortfolioConstructor",
