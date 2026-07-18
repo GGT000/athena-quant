@@ -46,13 +46,25 @@ class RiskDecision(StrEnum):
 class RiskState:
     """The observable state a rule may consult, as-of the decision instant ``K``.
 
-    Carries only what the reference rules need now — the prices knowable at ``K`` —
-    but is a named value type so later rules (drawdown, exposure vs. capital,
-    per-sector concentration) extend it with fields rather than changing every
-    rule's signature.
+    ``prices`` are the as-of prices knowable at ``K`` and are always present. The
+    optional fields carry the wider context the portfolio-level rules need and are
+    defaulted so a rule that only needs prices (and every call site that predates
+    them) constructs a state unchanged:
+
+    - ``capital`` — the total capital the book is sized against, needed to express
+      exposure as a fraction of capital (leverage). A rule that needs it and does
+      not get it fails safe rather than assuming a figure.
+    - ``sectors`` — a mapping from instrument to its sector label, needed for
+      per-sector concentration. A targeted instrument absent from the mapping makes
+      the sector rule un-evaluable, and it fails safe.
+
+    Keeping this a single value type means later rules (drawdown, per-strategy
+    exposure) extend it with fields rather than changing every rule's signature.
     """
 
     prices: Mapping[Symbol, Decimal]
+    capital: Decimal | None = None
+    sectors: Mapping[Symbol, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +174,86 @@ class MaxPositionValueRule:
             if notional > self._max_value:
                 return RuleResult.fail(
                     f"{symbol} value {notional} exceeds cap {self._max_value}"
+                )
+        return RuleResult.ok()
+
+
+class GrossExposureRule:
+    """Leverage limit: gross notional may not exceed a fraction of capital (doc 05 s5.3).
+
+    The portfolio-level exposure cap that matters most once many strategies net
+    into one book — it bounds *total* market exposure against capital, independent
+    of how any single strategy sized its slice. A fraction of ``1`` means fully
+    invested with no leverage; above ``1`` permits leverage; below ``1`` forces a
+    cash buffer.
+
+    Fails safe (doc 05 s5.4) when the state carries no ``capital`` (the fraction is
+    unmeasurable) or when any targeted instrument has no as-of price (the book
+    cannot be valued).
+    """
+
+    def __init__(self, max_gross_fraction: Decimal) -> None:
+        if max_gross_fraction <= 0:
+            raise ContractViolation("max_gross_fraction must be positive")
+        self._max_gross_fraction = max_gross_fraction
+
+    def evaluate(self, target: TargetPortfolio, state: RiskState) -> RuleResult:
+        if state.capital is None:
+            return RuleResult.fail("cannot assess exposure: capital is unknown")
+        priced = _gross_notional(target, state.prices)
+        if priced is None:
+            return RuleResult.fail("cannot value target: missing as-of price")
+        _, gross = priced
+        limit = state.capital * self._max_gross_fraction
+        if gross > limit:
+            return RuleResult.fail(
+                f"gross exposure {gross} exceeds {self._max_gross_fraction} of "
+                f"capital ({limit})"
+            )
+        return RuleResult.ok()
+
+
+class SectorConcentrationRule:
+    """Concentration limit on aggregate sector weight (doc 05 s5.3).
+
+    Where :class:`MaxWeightRule` bounds a single instrument, this bounds a whole
+    *sector*: the summed notional of every held instrument in one sector may not
+    exceed a fraction of gross book value. It is the diversification guard that a
+    multi-strategy book most needs, since independent strategies can unknowingly
+    crowd into the same sector.
+
+    Fails safe (doc 05 s5.4) when the state carries no ``sectors`` mapping, when a
+    targeted instrument is missing from that mapping (its sector is unknown, so its
+    contribution cannot be attributed), or when any targeted instrument has no
+    as-of price.
+    """
+
+    def __init__(self, max_sector_weight: Decimal) -> None:
+        if not (0 < max_sector_weight <= 1):
+            raise ContractViolation("max_sector_weight must be in (0, 1]")
+        self._max_sector_weight = max_sector_weight
+
+    def evaluate(self, target: TargetPortfolio, state: RiskState) -> RuleResult:
+        if state.sectors is None:
+            return RuleResult.fail("cannot assess sector concentration: no sector map")
+        priced = _gross_notional(target, state.prices)
+        if priced is None:
+            return RuleResult.fail("cannot value target: missing as-of price")
+        notionals, gross = priced
+        if gross <= 0:
+            return RuleResult.ok()
+        sector_notional: dict[str, Decimal] = {}
+        for symbol, notional in notionals.items():
+            sector = state.sectors.get(symbol)
+            if sector is None:
+                return RuleResult.fail(f"cannot classify {symbol}: no sector mapping")
+            sector_notional[sector] = sector_notional.get(sector, Decimal(0)) + notional
+        for sector, notional in sector_notional.items():
+            weight = notional / gross
+            if weight > self._max_sector_weight:
+                return RuleResult.fail(
+                    f"sector {sector} weight {weight:.4f} exceeds cap "
+                    f"{self._max_sector_weight}"
                 )
         return RuleResult.ok()
 

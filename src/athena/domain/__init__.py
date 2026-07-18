@@ -42,6 +42,7 @@ from athena.domain.portfolio import (
     WeightedConstructor,
 )
 from athena.domain.risk import (
+    GrossExposureRule,
     KillSwitch,
     MaxPositionValueRule,
     MaxWeightRule,
@@ -51,6 +52,7 @@ from athena.domain.risk import (
     RiskState,
     RiskVerdict,
     RuleResult,
+    SectorConcentrationRule,
 )
 from athena.domain.strategy import (
     BuyAndHoldStrategy,
@@ -76,6 +78,7 @@ __all__ = [
     "FeatureThresholdStrategy",
     "FeatureValue",
     "FixedWeightAllocation",
+    "GrossExposureRule",
     "Intent",
     "InvestableUniverse",
     "KillSwitch",
@@ -97,6 +100,7 @@ __all__ = [
     "RiskVerdict",
     "RollingVolatility",
     "RuleResult",
+    "SectorConcentrationRule",
     "SimpleMovingAverage",
     "Strategy",
     "TargetPortfolio",
