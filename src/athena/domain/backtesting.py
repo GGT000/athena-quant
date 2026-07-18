@@ -37,37 +37,33 @@ risk gate, and routing are the identical shared loop.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
 from athena.data.market_data import MarketDataPort
+from athena.domain.driving import RejectedTarget as RejectedTarget
+from athena.domain.driving import (
+    _Decide,
+    account_value,
+    apply_fill,
+    observe,
+    settle_cash,
+)
 from athena.domain.equity import EquityPoint
 from athena.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
     TargetPortfolio,
 )
-from athena.domain.risk import RiskEngine, RiskState, RiskVerdict
+from athena.domain.risk import RiskEngine, RiskState
 from athena.domain.strategy import Observation, Strategy
-from athena.execution.broker import Broker, Fill, Order, OrderSide
+from athena.execution.broker import Broker, Fill, Order
 from athena.execution.engine import ExecutionEngine
 from athena.foundation.core.clock import SimulatedClock
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import StrategyId, Symbol
-
-# How intent becomes a proposed target: the one step that differs between the
-# single- and multi-strategy drivers. Everything else in the loop is shared.
-_Decide = Callable[[datetime, Observation, Mapping[Symbol, Decimal]], TargetPortfolio]
-
-
-@dataclass(frozen=True, slots=True)
-class RejectedTarget:
-    """A target the Risk Engine refused, recorded as first-class control flow (doc 05 §5.4)."""
-
-    as_of: datetime
-    verdict: RiskVerdict
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,51 +91,6 @@ class BacktestResult:
     rejections: Sequence[RejectedTarget] = ()
     unfilled_orders: Sequence[Order] = ()
     equity_points: Sequence[EquityPoint] = ()
-
-
-def _observe(
-    market_data: MarketDataPort, universe: Sequence[Symbol], as_of: datetime
-) -> Observation:
-    # Only what is knowable at K enters the observation — the anti-lookahead seam.
-    # Everything a strategy sees flows through this one point-in-time query.
-    bars = {}
-    for symbol in universe:
-        bar = market_data.bar_as_of(symbol, as_of)
-        if bar is not None:
-            bars[symbol] = bar
-    return Observation(as_of=as_of, bars=bars)
-
-
-def _apply_fill(positions: dict[Symbol, int], fill: Fill) -> None:
-    signed = fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
-    positions[fill.symbol] = positions.get(fill.symbol, 0) + signed
-
-
-def _settle_cash(cash: Decimal, fill: Fill) -> Decimal:
-    # Cash moves by the traded notional net of the fill's statutory charges: a BUY
-    # spends notional plus charges, a SELL receives notional less charges (doc 03 §8).
-    # Charges always leave the account regardless of side.
-    notional = fill.price * fill.quantity
-    if fill.side is OrderSide.BUY:
-        return cash - notional - fill.charges.total
-    return cash + notional - fill.charges.total
-
-
-def _account_value(
-    cash: Decimal, positions: Mapping[Symbol, int], last_price: Mapping[Symbol, Decimal]
-) -> Decimal:
-    # Total account value = cash + positions marked at their last observed price. A
-    # held symbol always has a price: it was priced when its fill settled (seeded from
-    # the fill) and refreshed at every close it is observed. Flat positions contribute
-    # nothing and are skipped.
-    value = cash
-    for symbol, quantity in positions.items():
-        if quantity == 0:
-            continue
-        price = last_price.get(symbol)
-        if price is not None:
-            value += price * quantity
-    return value
 
 
 def _route(
@@ -191,8 +142,8 @@ def _drive(
         clock.advance_to(k)
         for fill in execution.collect_fills(as_of=k):
             fills.append(fill)
-            _apply_fill(positions, fill)
-            cash = _settle_cash(cash, fill)
+            apply_fill(positions, fill)
+            cash = settle_cash(cash, fill)
             # Seed a mark for the traded symbol from the fill price, so a position is
             # never unpriced even before its first post-settlement observation.
             last_price[fill.symbol] = fill.price
@@ -207,12 +158,12 @@ def _drive(
                 "broker has unsettled orders at a decision instant; the "
                 "decide-on-close / fill-at-next-open invariant is violated"
             )
-        observation = _observe(market_data, universe, k)
+        observation = observe(market_data, universe, k)
         prices = {symbol: bar.close for symbol, bar in observation.bars.items()}
         # Refresh marks with everything observable as of K (never a future price),
         # then record the account-value point for this instant (doc 11 §4).
         last_price.update(prices)
-        equity_points.append(EquityPoint(at=k, value=_account_value(cash, positions, last_price)))
+        equity_points.append(EquityPoint(at=k, value=account_value(cash, positions, last_price)))
         target = decide(k, observation, prices)
         # RISK GATE (doc 05 §5) — the independent, unbypassable verdict sits here,
         # between proposal and routing. There is *no* code path from a proposed
