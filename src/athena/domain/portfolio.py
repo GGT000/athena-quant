@@ -20,15 +20,35 @@ exactly as doc 05 s4.2 requires.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_DOWN, Decimal
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from athena.domain.allocation import CapitalAllocation
 from athena.domain.strategy import Intent
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import StrategyId, Symbol
+
+if TYPE_CHECKING:
+    from athena.domain.constraints import ConstructionConstraint
+
+
+def _apply_constraints(
+    target: TargetPortfolio,
+    constraints: Sequence[ConstructionConstraint],
+    prices: Mapping[Symbol, Decimal],
+    capital: Decimal,
+) -> TargetPortfolio:
+    """Fold the construction constraints over a proposed target, in order.
+
+    Each constraint may reshape the book or raise if it cannot be satisfied
+    (doc 05 s4.3). Applied to the final book so a cap means the same thing whether
+    one strategy or many produced it.
+    """
+    for constraint in constraints:
+        target = constraint.apply(target, prices, capital)
+    return target
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,14 +142,22 @@ class PortfolioEngine:
     :class:`MultiStrategyPortfolioEngine`.
     """
 
-    def __init__(self, *, capital: Decimal, constructor: PortfolioConstructor) -> None:
+    def __init__(
+        self,
+        *,
+        capital: Decimal,
+        constructor: PortfolioConstructor,
+        constraints: Sequence[ConstructionConstraint] = (),
+    ) -> None:
         if capital < 0:
             raise ContractViolation("capital must be non-negative")
         self._capital = capital
         self._constructor = constructor
+        self._constraints = tuple(constraints)
 
     def propose(self, intent: Intent, prices: Mapping[Symbol, Decimal]) -> TargetPortfolio:
-        return self._constructor.construct(intent, prices, self._capital)
+        target = self._constructor.construct(intent, prices, self._capital)
+        return _apply_constraints(target, self._constraints, prices, self._capital)
 
 
 class MultiStrategyPortfolioEngine:
@@ -165,12 +193,14 @@ class MultiStrategyPortfolioEngine:
         capital: Decimal,
         allocation: CapitalAllocation,
         constructor: PortfolioConstructor,
+        constraints: Sequence[ConstructionConstraint] = (),
     ) -> None:
         if capital < 0:
             raise ContractViolation("capital must be non-negative")
         self._capital = capital
         self._allocation = allocation
         self._constructor = constructor
+        self._constraints = tuple(constraints)
 
     def propose(
         self,
@@ -193,4 +223,8 @@ class MultiStrategyPortfolioEngine:
             target = self._constructor.construct(intents[sid], prices, slice_capital)
             for symbol, quantity in target.quantities.items():
                 netted[symbol] = netted.get(symbol, 0) + quantity
-        return TargetPortfolio(quantities=netted)
+        # Constraints apply to the final, netted book (doc 05 s4.3): a cap means the
+        # same thing whether one strategy or ten produced the target.
+        return _apply_constraints(
+            TargetPortfolio(quantities=netted), self._constraints, prices, self._capital
+        )

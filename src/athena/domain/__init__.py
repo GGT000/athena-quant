@@ -15,6 +15,12 @@ from athena.domain.backtesting import (
     BacktestResult,
     RejectedTarget,
 )
+from athena.domain.constraints import (
+    ConstructionConstraint,
+    InvestableUniverse,
+    MaxHoldings,
+    PositionValueCap,
+)
 from athena.domain.features import (
     CrossSectionalRank,
     Feature,
@@ -59,6 +65,7 @@ __all__ = [
     "BacktestingEngine",
     "BuyAndHoldStrategy",
     "CapitalAllocation",
+    "ConstructionConstraint",
     "CrossSectionalRank",
     "EqualAllocation",
     "Feature",
@@ -70,7 +77,9 @@ __all__ = [
     "FeatureValue",
     "FixedWeightAllocation",
     "Intent",
+    "InvestableUniverse",
     "KillSwitch",
+    "MaxHoldings",
     "MaxPositionValueRule",
     "MaxWeightRule",
     "Momentum",
@@ -78,6 +87,7 @@ __all__ = [
     "Observation",
     "PortfolioConstructor",
     "PortfolioEngine",
+    "PositionValueCap",
     "PriceToMovingAverageRatio",
     "RejectedTarget",
     "RiskDecision",
