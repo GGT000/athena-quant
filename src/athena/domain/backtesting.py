@@ -3,8 +3,8 @@
 The engine drives the real core exactly as the Live Runtime will drive it in paper/live
 (doc 03 §2); the two are peers (doc 01 §7 rule 11). It owns no strategy logic — it only
 sequences the loop that binds a decision instant ``K`` to a simulated clock and threads
-the point-in-time data, the strategy (or strategies), the Portfolio Engine, and the broker
-together (doc 03 §6):
+the point-in-time data, the strategy (or strategies), the Portfolio Engine, the Risk gate,
+and the shared Execution Engine together (doc 03 §6; doc 06 §4):
 
     for each session close K in the calendar:
         advance the simulated clock to K            (K becomes "now")
@@ -13,7 +13,7 @@ together (doc 03 §6):
         ask the strategy/strategies for intent       (pure functions, doc 04 §5)
         propose an absolute target from that intent  (Portfolio Engine, doc 05)
         validate the target — approve or reject      (independent Risk gate, doc 05 §5)
-        diff approved target vs holdings, route it   (decide-on-close / fill-at-next-open)
+        hand the approved target to the Execution Engine (target-vs-actual diff, doc 06 §4)
 
 The engine reads no wall-clock and never branches on run mode: it is handed a
 :class:`SimulatedClock` and simulated edges by the composition root, and that wiring —
@@ -21,8 +21,10 @@ not any internal flag — is what makes it a backtest (doc 01 §10).
 
 Sizing is not the engine's concern: it delegates to the injected Portfolio Engine
 (doc 05), which *proposes* an absolute target. The independent Risk Engine then approves or
-rejects that target (doc 05 §5); only an approved target is diffed against holdings and
-routed. No path reaches the broker without a verdict.
+rejects that target (doc 05 §5); only an approved target is handed to the Execution Engine,
+which diffs it against the broker's reported holdings and routes the difference. No path
+reaches the broker without a verdict, and routing is the *same* Execution Engine the Live
+Runtime uses, so the live execution path is exercised from the first backtest (ADR-0005).
 
 Two drivers share this loop verbatim so their guarantees are one implementation, not two:
 :class:`BacktestingEngine` drives a single strategy through a :class:`PortfolioEngine`, and
@@ -50,6 +52,7 @@ from athena.domain.portfolio import (
 from athena.domain.risk import RiskEngine, RiskState, RiskVerdict
 from athena.domain.strategy import Observation, Strategy
 from athena.execution.broker import Broker, Fill, Order, OrderSide
+from athena.execution.engine import ExecutionEngine
 from athena.foundation.core.clock import SimulatedClock
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import StrategyId, Symbol
@@ -140,24 +143,18 @@ def _account_value(
 
 
 def _route(
-    broker: Broker,
+    execution: ExecutionEngine,
     as_of: datetime,
     target: TargetPortfolio,
-    positions: Mapping[Symbol, int],
 ) -> None:
-    # Diff the proposed target against current holdings into orders. Iterating a
-    # sorted union of held and targeted symbols keeps order generation
-    # deterministic. ``positions`` is never stale here: the settlement invariant is
-    # asserted at the top of each decision step (no order may be pending when the
-    # next target is computed), so a prior decision's fill has always settled into
-    # ``positions`` before this diff runs.
-    symbols = sorted(set(target.quantities) | set(positions), key=lambda symbol: symbol.value)
-    for symbol in symbols:
-        delta = target.quantities.get(symbol, 0) - positions.get(symbol, 0)
-        if delta > 0:
-            broker.submit(Order(symbol, OrderSide.BUY, delta), submitted_at=as_of)
-        elif delta < 0:
-            broker.submit(Order(symbol, OrderSide.SELL, -delta), submitted_at=as_of)
+    # Routing is delegated to the shared Execution Engine (doc 06 §4; ADR-0005): it
+    # diffs the approved target against the broker's *reported* actual positions (the
+    # source of truth, doc 06 §6), reconciles intended vs. actual, obeys the kill-
+    # switch, and fails safe on a broker error. In backtest the Simulated Broker's
+    # reported state is deterministic, so reconciliation is trivially exact and the
+    # identical execution path that will place live orders is exercised here. Only the
+    # broker-neutral quantities cross the seam, so the execution ring stays domain-free.
+    execution.route(target.quantities, as_of)
 
 
 def _drive(
@@ -166,7 +163,7 @@ def _drive(
     calendar: Sequence[datetime],
     market_data: MarketDataPort,
     universe: Sequence[Symbol],
-    broker: Broker,
+    execution: ExecutionEngine,
     risk: RiskEngine,
     capital: Decimal,
     sectors: Mapping[Symbol, str] | None,
@@ -179,6 +176,10 @@ def _drive(
     lookahead observation, the risk gate, deterministic routing, and honest
     recording of rejections and unfilled orders) is implemented once, here, so the
     single- and multi-strategy drivers cannot drift apart.
+
+    Routing goes through the injected :class:`~athena.execution.engine.ExecutionEngine`
+    (ADR-0005), so the backtest exercises the *same* execution path — target-vs-actual
+    diff, reconciliation, kill-switch obedience, fail-safe — that the Live Runtime uses.
     """
     fills: list[Fill] = []
     rejections: list[RejectedTarget] = []
@@ -188,7 +189,7 @@ def _drive(
     equity_points: list[EquityPoint] = []
     for k in calendar:
         clock.advance_to(k)
-        for fill in broker.execute_pending(as_of=k):
+        for fill in execution.collect_fills(as_of=k):
             fills.append(fill)
             _apply_fill(positions, fill)
             cash = _settle_cash(cash, fill)
@@ -201,7 +202,7 @@ def _drive(
         # than trust it: a future fill convention that left an order pending across
         # two decisions would make ``positions`` stale and ``_route`` emit a
         # duplicate order (an accidental 2x position).
-        if broker.has_pending():
+        if execution.has_pending():
             raise ContractViolation(
                 "broker has unsettled orders at a decision instant; the "
                 "decide-on-close / fill-at-next-open invariant is violated"
@@ -221,7 +222,7 @@ def _drive(
             target, RiskState(prices=prices, capital=capital, sectors=sectors)
         )
         if verdict.is_approved:
-            _route(broker, k, target, positions)
+            _route(execution, k, target)
         else:
             # Rejection is normal control flow: the target is not taken, and the
             # refusal is recorded (doc 05 §5.4).
@@ -231,7 +232,7 @@ def _drive(
     return BacktestResult(
         fills=tuple(fills),
         rejections=tuple(rejections),
-        unfilled_orders=tuple(broker.unfilled()),
+        unfilled_orders=tuple(execution.unfilled()),
         equity_points=tuple(equity_points),
     )
 
@@ -282,12 +283,15 @@ class BacktestingEngine:
             intent = self.strategy.evaluate(as_of, observation)
             return self._portfolio.propose(intent, prices)
 
+        # Wrap the injected broker in the shared Execution Engine, obeying the Risk
+        # Engine's kill-switch independently of the gate (doc 06 §7; ADR-0005).
+        execution = ExecutionEngine(self._broker, kill_switch=self._risk.kill_switch)
         return _drive(
             clock=self._clock,
             calendar=self._calendar,
             market_data=self._market_data,
             universe=self._universe,
-            broker=self._broker,
+            execution=execution,
             risk=self._risk,
             capital=self._portfolio.capital,
             sectors=self._sectors,
@@ -356,12 +360,13 @@ class MultiStrategyBacktestingEngine:
             }
             return self._portfolio.propose(intents, prices)
 
+        execution = ExecutionEngine(self._broker, kill_switch=self._risk.kill_switch)
         return _drive(
             clock=self._clock,
             calendar=self._calendar,
             market_data=self._market_data,
             universe=self._universe,
-            broker=self._broker,
+            execution=execution,
             risk=self._risk,
             capital=self._portfolio.capital,
             sectors=self._sectors,
