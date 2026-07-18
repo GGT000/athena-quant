@@ -71,6 +71,9 @@ from athena.research.lifecycle import (
     ResearchEngine,
     StageTransition,
     TransitionKind,
+    is_live_stage,
+    ladder_rank,
+    stage_at_rank,
 )
 from athena.research.multiple_testing import (
     ExpectedMaxBar,
@@ -79,6 +82,16 @@ from athena.research.multiple_testing import (
     MultipleTestingVerdict,
     NoAdjustment,
     SearchBreadth,
+)
+from athena.research.surveillance import (
+    DecayDetector,
+    DecayPolicy,
+    DecayReview,
+    DecaySeverity,
+    DecaySignal,
+    DecaySurveillance,
+    DivergenceObservation,
+    SurveillanceAction,
 )
 from athena.research.validation import (
     BacktestRunner,
@@ -104,7 +117,14 @@ __all__ = [
     "CostDrag",
     "CriterionResult",
     "DataProvenance",
+    "DecayDetector",
+    "DecayPolicy",
+    "DecayReview",
+    "DecaySeverity",
+    "DecaySignal",
+    "DecaySurveillance",
     "DeployedStrategyRecord",
+    "DivergenceObservation",
     "EnvironmentFingerprint",
     "EquityPoint",
     "ExpectedMaxBar",
@@ -155,6 +175,7 @@ __all__ = [
     "SearchBreadth",
     "SharpeRatio",
     "StageTransition",
+    "SurveillanceAction",
     "TaxModel",
     "TotalCharges",
     "TotalReturn",
@@ -167,6 +188,9 @@ __all__ = [
     "WindowResult",
     "compare",
     "generate_windows",
+    "is_live_stage",
+    "ladder_rank",
     "realized_lots",
+    "stage_at_rank",
 ]
 

@@ -122,6 +122,30 @@ _STAGE_STATUS: Mapping[LifecycleStage, HypothesisStatus] = {
 # --- The recorded transition (every move is durable knowledge, doc 08 s4.3) ---
 
 
+def ladder_rank(stage: LifecycleStage) -> int:
+    """The stage's position on the promotion ladder (0 = idea), for ordering comparisons.
+
+    Raises for a terminal outcome (:attr:`INVALIDATED` / :attr:`RETIRED`), which is off the
+    ladder and has no rank.
+    """
+    rank = _LADDER_INDEX.get(stage)
+    if rank is None:
+        raise ContractViolation(f"{stage} is a terminal outcome and has no ladder rank")
+    return rank
+
+
+def stage_at_rank(rank: int) -> LifecycleStage:
+    """The ladder stage at ``rank`` (inverse of :func:`ladder_rank`)."""
+    if rank < 0 or rank >= len(_LADDER):
+        raise ContractViolation(f"no ladder stage at rank {rank}")
+    return _LADDER[rank]
+
+
+def is_live_stage(stage: LifecycleStage) -> bool:
+    """Whether a stage is *live* --- paper trading or beyond (under surveillance, doc 08 s8)."""
+    return stage in _LADDER_INDEX and _LADDER_INDEX[stage] >= _DEPLOYMENT_FLOOR_INDEX
+
+
 class TransitionKind(StrEnum):
     """What kind of lifecycle move a :class:`StageTransition` records."""
 
