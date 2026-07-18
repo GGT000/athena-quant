@@ -103,8 +103,12 @@ def test_empty_intents_yield_empty_book() -> None:
     assert _multi("200000").propose({}, prices={}) == TargetPortfolio(quantities={})
 
 
-def test_proposal_is_independent_of_strategy_order() -> None:
-    # dict order differs but netting commutes -> identical book.
+def test_netted_book_is_independent_of_strategy_iteration_order() -> None:
+    # The *netted book* is order-independent: _settle and propose both sort by
+    # StrategyId.value and netting is summation, which commutes. (Per-strategy
+    # allocation is not order-independent under EqualAllocation when the residual
+    # paisa doesn't divide evenly -- the last id in sort order absorbs it -- but the
+    # combined book is, which is what this asserts.)
     forward = _multi("200000").propose(
         {
             _S1: Intent(target_weights={_A: Decimal(1)}),

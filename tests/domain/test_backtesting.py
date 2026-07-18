@@ -17,7 +17,7 @@ import pytest
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.domain.backtesting import BacktestingEngine
 from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
-from athena.domain.risk import MaxPositionValueRule, RiskEngine
+from athena.domain.risk import MaxPositionValueRule, RiskEngine, SectorConcentrationRule
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
 from athena.execution.broker import Fill, Order, OrderSide, SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
@@ -252,3 +252,42 @@ def test_unsettled_order_across_decisions_is_a_contract_violation() -> None:
     )
     with pytest.raises(ContractViolation):
         engine.run()
+
+
+# --- 8. Sector-aware rules are usable from the single-strategy engine -------
+def _sector_engine(
+    risk: RiskEngine, sectors: dict[Symbol, str] | None
+) -> BacktestingEngine:
+    data = _market_data()
+    return BacktestingEngine(
+        clock=SimulatedClock(_CALENDAR[0]),
+        calendar=_CALENDAR,
+        market_data=data,
+        strategy=BuyAndHoldStrategy(_SYM),
+        portfolio=PortfolioEngine(capital=_CAPITAL, constructor=WeightedConstructor()),
+        risk=risk,
+        broker=SimulatedBroker(data),
+        universe=[_SYM],
+        sectors=sectors,
+    )
+
+
+def test_sector_rule_is_evaluable_when_sectors_are_wired() -> None:
+    # A permissive cap (100%) that a single-name book sits exactly at: with the sector
+    # map threaded through, the rule can attribute the position and approves, so the
+    # buy-and-hold fill occurs. This is the path the single-strategy engine previously
+    # lacked -- sectors could not reach the risk state at all.
+    guarded = RiskEngine(rules=[SectorConcentrationRule(max_sector_weight=Decimal(1))])
+    result = _sector_engine(guarded, {_SYM: "IT"}).run()
+    assert len(result.fills) == 1
+    assert result.rejections == ()
+
+
+def test_sector_rule_fails_safe_when_no_sectors_are_wired() -> None:
+    # Same rule, same book, but no sector map: the rule cannot attribute the position
+    # and fails safe (doc 05 s5.4), so every target is rejected and nothing fills. This
+    # is why threading ``sectors`` is required to *use* the rule, not merely to pass it.
+    guarded = RiskEngine(rules=[SectorConcentrationRule(max_sector_weight=Decimal(1))])
+    result = _sector_engine(guarded, None).run()
+    assert result.fills == ()
+    assert result.rejections

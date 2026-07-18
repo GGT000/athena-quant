@@ -194,6 +194,12 @@ class BacktestingEngine:
     that was injected is the one driven — without reaching into internals. This is
     the single-strategy driver; :class:`MultiStrategyBacktestingEngine` is its
     many-strategy peer and shares the identical loop.
+
+    ``sectors`` is optional reference data (instrument -> sector) threaded into the
+    risk state so a :class:`~athena.domain.risk.SectorConcentrationRule`, if wired,
+    can evaluate — the single-strategy engine is otherwise sector-blind and every
+    target that rule guards would fail safe. It is ``None`` when no sector-aware
+    rule is in play, exactly as in the multi-strategy peer.
     """
 
     def __init__(
@@ -207,6 +213,7 @@ class BacktestingEngine:
         risk: RiskEngine,
         broker: Broker,
         universe: Sequence[Symbol],
+        sectors: Mapping[Symbol, str] | None = None,
     ) -> None:
         self._clock = clock
         self._calendar = tuple(calendar)
@@ -216,6 +223,7 @@ class BacktestingEngine:
         self._risk = risk
         self._broker = broker
         self._universe = tuple(universe)
+        self._sectors = sectors
 
     def run(self) -> BacktestResult:
         def decide(
@@ -232,7 +240,7 @@ class BacktestingEngine:
             broker=self._broker,
             risk=self._risk,
             capital=self._portfolio.capital,
-            sectors=None,
+            sectors=self._sectors,
             decide=decide,
         )
 
@@ -253,6 +261,14 @@ class MultiStrategyBacktestingEngine:
     reference data (instrument -> sector) threaded into the risk state so a
     :class:`~athena.domain.risk.SectorConcentrationRule`, if wired, can evaluate; it
     is ``None`` when no sector-aware rule is in play.
+
+    ``sectors`` is a *static* mapping in v1 — the classification of an instrument is
+    assumed constant across the run. Real sector membership drifts over time (index
+    reconstitution, sector reclassification), so the designed-for extension is to
+    resolve the sector map *point-in-time as of* ``K`` through the Data Engine — the
+    same survivorship-free, as-of discipline the universe and prices already obey
+    (doc 02 §7). The port shape (a plain ``Mapping[Symbol, str]``) is the v1
+    simplification of that as-of resolution, not a statement that sectors are fixed.
     """
 
     def __init__(
