@@ -26,6 +26,7 @@ import pytest
 
 from athena.data.market_data import Bar, InMemoryMarketData
 from athena.execution.broker import Broker, BrokerCapabilities, Order, OrderSide, SimulatedBroker
+from athena.execution.paper import PaperBroker
 from athena.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
@@ -45,33 +46,60 @@ class BrokerContractCase:
 
 
 # --- Adapter case builders (append a new adapter here) ----------------------
-def _simulated_case() -> BrokerContractCase:
-    def _bar(day: int, *, open_: str) -> Bar:
-        return Bar(
-            symbol=_SYM,
-            session=date(2024, 1, day),
-            open_time=datetime(2024, 1, day, 9, 15, tzinfo=UTC),
-            close_time=datetime(2024, 1, day, 15, 30, tzinfo=UTC),
-            open=Decimal(open_),
-            high=Decimal("999"),
-            low=Decimal("1"),
-            close=Decimal("150"),
-            volume=1000,
-        )
+def _bar(day: int, *, open_: str) -> Bar:
+    return Bar(
+        symbol=_SYM,
+        session=date(2024, 1, day),
+        open_time=datetime(2024, 1, day, 9, 15, tzinfo=UTC),
+        close_time=datetime(2024, 1, day, 15, 30, tzinfo=UTC),
+        open=Decimal(open_),
+        high=Decimal("999"),
+        low=Decimal("1"),
+        close=Decimal("150"),
+        volume=1000,
+    )
 
+
+def _lifecycle_instants() -> tuple[datetime, datetime, datetime]:
+    # submit at day-1 close; still pending shortly after; fills at day-2 open.
+    return (
+        datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
+        datetime(2024, 1, 1, 16, 0, tzinfo=UTC),
+        datetime(2024, 1, 2, 10, 0, tzinfo=UTC),
+    )
+
+
+def _simulated_case() -> BrokerContractCase:
     broker = SimulatedBroker(InMemoryMarketData([_bar(1, open_="100"), _bar(2, open_="102")]))
+    submit_at, before_fill, at_fill = _lifecycle_instants()
     return BrokerContractCase(
         name="simulated",
         broker=broker,
         symbol=_SYM,
         buy_quantity=10,
-        submit_at=datetime(2024, 1, 1, 15, 30, tzinfo=UTC),
-        before_fill=datetime(2024, 1, 1, 16, 0, tzinfo=UTC),
-        at_fill=datetime(2024, 1, 2, 10, 0, tzinfo=UTC),
+        submit_at=submit_at,
+        before_fill=before_fill,
+        at_fill=at_fill,
     )
 
 
-_ADAPTER_BUILDERS: list[Callable[[], BrokerContractCase]] = [_simulated_case]
+def _paper_case() -> BrokerContractCase:
+    # Paper shares the fill-simulation core but is wired to a (here in-memory stand-in
+    # for a) live feed; it must satisfy the identical contract (doc 06 §5.3, §5.4).
+    broker = PaperBroker(InMemoryMarketData([_bar(1, open_="100"), _bar(2, open_="102")]))
+    submit_at, before_fill, at_fill = _lifecycle_instants()
+    return BrokerContractCase(
+        name="paper",
+        broker=broker,
+        symbol=_SYM,
+        buy_quantity=10,
+        submit_at=submit_at,
+        before_fill=before_fill,
+        at_fill=at_fill,
+    )
+
+
+_ADAPTER_BUILDERS: list[Callable[[], BrokerContractCase]] = [_simulated_case, _paper_case]
 _IDS = [builder().name for builder in _ADAPTER_BUILDERS]
 
 
