@@ -48,3 +48,4 @@ What becomes easier and harder as a result. Follow-on obligations.
 - [ADR-0002](0002-toolchain-uv-python312-ruff-mypy-pytest.md) — Toolchain: uv, Python 3.12, ruff, mypy (strict), pytest.
 - [ADR-0003](0003-dependency-injection-hand-wired-composition-root.md) — Dependency injection via a hand-wired composition root (no framework).
 - [ADR-0004](0004-configuration-file-format-toml.md) — Configuration file format: TOML via the standard-library `tomllib`.
+- [ADR-0005](0005-phase-4-execution-build-decisions.md) — Phase 4 execution build decisions: one shared Execution Engine across all modes, broker-reported positions as source of truth, v1 market orders, per-tick reconciliation, no blind retry.
