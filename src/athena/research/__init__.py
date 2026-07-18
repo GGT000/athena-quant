@@ -40,6 +40,14 @@ from athena.research.experiment import (
     RunOutputs,
     RunRecord,
 )
+from athena.research.multiple_testing import (
+    ExpectedMaxBar,
+    MultipleTestingAccountant,
+    MultipleTestingAdjustment,
+    MultipleTestingVerdict,
+    NoAdjustment,
+    SearchBreadth,
+)
 from athena.research.validation import (
     BacktestRunner,
     Fittable,
@@ -61,6 +69,7 @@ __all__ = [
     "DataProvenance",
     "EnvironmentFingerprint",
     "EquityPoint",
+    "ExpectedMaxBar",
     "ExperimentLedger",
     "ExperimentManager",
     "Fittable",
@@ -76,6 +85,10 @@ __all__ = [
     "MetricRegistry",
     "MetricReport",
     "MetricValue",
+    "MultipleTestingAccountant",
+    "MultipleTestingAdjustment",
+    "MultipleTestingVerdict",
+    "NoAdjustment",
     "PostTaxRealizedReturn",
     "PreTaxRealizedReturn",
     "RealizedLot",
@@ -83,6 +96,7 @@ __all__ = [
     "RunOutputs",
     "RunRecord",
     "RunSubstrate",
+    "SearchBreadth",
     "SharpeRatio",
     "TaxModel",
     "TotalCharges",
