@@ -6,10 +6,22 @@ any consumer.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 
+from athena.data.market_data import Bar, InMemoryMarketData
+from athena.domain.allocation import EqualAllocation
+from athena.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
+from athena.domain.portfolio import (
+    MultiStrategyPortfolioEngine,
+    PortfolioEngine,
+    WeightedConstructor,
+)
+from athena.domain.risk import RiskEngine
+from athena.domain.strategy import BuyAndHoldStrategy
+from athena.execution.broker import SimulatedBroker
 from athena.foundation.composition import Application, CompositionRoot
 from athena.foundation.config.loader import MappingConfigLoader
 from athena.foundation.config.models import BROKER_SECRET_REF, RunMode
@@ -17,6 +29,7 @@ from athena.foundation.config.secrets import MappingSecretResolver
 from athena.foundation.core.clock import SimulatedClock, SystemClock
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import InProcessEventBus
+from athena.foundation.core.identifiers import StrategyId, Symbol
 from athena.foundation.logging.core import LogLevel, RecordingSink, StructuredLogger
 from athena.foundation.monitoring.core import HealthMonitor
 
@@ -96,3 +109,127 @@ def test_live_with_unresolvable_secret_fails_fast() -> None:
 def test_invalid_config_fails_before_any_construction() -> None:
     with pytest.raises(ConfigurationError):
         CompositionRoot(MappingConfigLoader({"run_mode": "turbo"})).build()
+
+
+# --- Research wiring: single- vs multi-strategy is a wiring decision --------
+_SYM = Symbol("INFY")
+_SID = StrategyId("s1")
+_CAPITAL = Decimal(200_000)
+_CALENDAR = [datetime(2024, 1, day, 15, 30, tzinfo=UTC) for day in (1, 2, 3)]
+
+
+def _bar(day: int) -> Bar:
+    return Bar(
+        symbol=_SYM,
+        session=date(2024, 1, day),
+        open_time=datetime(2024, 1, day, 9, 15, tzinfo=UTC),
+        close_time=datetime(2024, 1, day, 15, 30, tzinfo=UTC),
+        open=Decimal("100"),
+        high=Decimal("999"),
+        low=Decimal("1"),
+        close=Decimal("200"),
+        volume=1000,
+    )
+
+
+def _market_data() -> InMemoryMarketData:
+    return InMemoryMarketData([_bar(1), _bar(2), _bar(3)])
+
+
+def _single_portfolio() -> PortfolioEngine:
+    return PortfolioEngine(capital=_CAPITAL, constructor=WeightedConstructor())
+
+
+def _multi_portfolio() -> MultiStrategyPortfolioEngine:
+    return MultiStrategyPortfolioEngine(
+        capital=_CAPITAL, allocation=EqualAllocation(), constructor=WeightedConstructor()
+    )
+
+
+def test_single_strategy_wiring_builds_the_single_strategy_driver() -> None:
+    data = _market_data()
+    app = CompositionRoot(
+        MappingConfigLoader(_BACKTEST),
+        market_data=data,
+        broker=SimulatedBroker(data),
+        strategy=BuyAndHoldStrategy(_SYM),
+        portfolio=_single_portfolio(),
+        risk=RiskEngine(),
+        universe=[_SYM],
+        calendar=_CALENDAR,
+    ).build()
+    assert isinstance(app.driver, BacktestingEngine)
+
+
+def test_multi_strategy_is_purely_a_wiring_decision() -> None:
+    # Swapping `strategy` for a `strategies` mapping (and the single portfolio engine
+    # for its multi-strategy peer) is the *only* change: the same root, same startup
+    # sequence, no mode flag or code branch anywhere above produces the many-strategy
+    # driver. The arity is chosen by wiring, exactly as backtest-vs-live mode is.
+    data = _market_data()
+    strategies = {_SID: BuyAndHoldStrategy(_SYM)}
+    app = CompositionRoot(
+        MappingConfigLoader(_BACKTEST),
+        market_data=data,
+        broker=SimulatedBroker(data),
+        strategies=strategies,
+        portfolio=_multi_portfolio(),
+        risk=RiskEngine(),
+        universe=[_SYM],
+        calendar=_CALENDAR,
+    ).build()
+    assert isinstance(app.driver, MultiStrategyBacktestingEngine)
+    # The exact mapping injected is the one the engine drives.
+    assert app.driver.strategies == dict(strategies)
+
+
+def test_supplying_both_strategy_sources_fails_fast() -> None:
+    # A single strategy and a strategies mapping are contradictory sources; the root
+    # refuses rather than silently favouring one.
+    data = _market_data()
+    with pytest.raises(ConfigurationError):
+        CompositionRoot(
+            MappingConfigLoader(_BACKTEST),
+            market_data=data,
+            broker=SimulatedBroker(data),
+            strategy=BuyAndHoldStrategy(_SYM),
+            strategies={_SID: BuyAndHoldStrategy(_SYM)},
+            portfolio=_single_portfolio(),
+            risk=RiskEngine(),
+            universe=[_SYM],
+            calendar=_CALENDAR,
+        ).build()
+
+
+def test_mismatched_portfolio_arity_fails_fast() -> None:
+    # A single strategy paired with a multi-strategy portfolio engine (or vice versa)
+    # is an incoherent wiring the driver step rejects, not a silent coercion.
+    data = _market_data()
+    with pytest.raises(ConfigurationError):
+        CompositionRoot(
+            MappingConfigLoader(_BACKTEST),
+            market_data=data,
+            broker=SimulatedBroker(data),
+            strategy=BuyAndHoldStrategy(_SYM),
+            portfolio=_multi_portfolio(),
+            risk=RiskEngine(),
+            universe=[_SYM],
+            calendar=_CALENDAR,
+        ).build()
+
+
+def test_strategies_mapping_counts_as_a_strategy_source_in_partial_wiring() -> None:
+    # A strategies mapping with the broker omitted is partial wiring, and is named as
+    # such — the mapping satisfies the strategy-source slot just as a single strategy
+    # would, so the missing piece reported is the broker, not the strategy.
+    data = _market_data()
+    with pytest.raises(ConfigurationError, match="broker"):
+        CompositionRoot(
+            MappingConfigLoader(_BACKTEST),
+            market_data=data,
+            strategies={_SID: BuyAndHoldStrategy(_SYM)},
+            portfolio=_multi_portfolio(),
+            risk=RiskEngine(),
+            universe=[_SYM],
+            calendar=_CALENDAR,
+        ).build()

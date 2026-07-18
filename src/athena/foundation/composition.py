@@ -18,13 +18,13 @@ testable from the start.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from athena.data.market_data import MarketDataPort
-from athena.domain.backtesting import BacktestingEngine
-from athena.domain.portfolio import PortfolioEngine
+from athena.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
+from athena.domain.portfolio import MultiStrategyPortfolioEngine, PortfolioEngine
 from athena.domain.risk import RiskEngine
 from athena.domain.strategy import Strategy
 from athena.execution.broker import Broker
@@ -39,7 +39,7 @@ from athena.foundation.core.clock import (
 )
 from athena.foundation.core.errors import ConfigurationError
 from athena.foundation.core.events import EventBus, InProcessEventBus
-from athena.foundation.core.identifiers import Symbol
+from athena.foundation.core.identifiers import StrategyId, Symbol
 from athena.foundation.core.numeric import install_decimal_context
 from athena.foundation.logging.core import (
     CorrelationContext,
@@ -53,6 +53,13 @@ from athena.foundation.monitoring.core import (
     KillSwitchSignal,
 )
 
+# A run has one strategy source (a single strategy or a mapping of them), one portfolio
+# engine of the matching arity, and one driver of the matching arity. Which arity is a
+# pure *wiring* decision, resolved here — never a branch a subsystem above takes.
+_StrategySource = Strategy | Mapping[StrategyId, Strategy]
+_PortfolioSource = PortfolioEngine | MultiStrategyPortfolioEngine
+_Driver = BacktestingEngine | MultiStrategyBacktestingEngine
+
 
 @dataclass(frozen=True, slots=True)
 class Application:
@@ -60,9 +67,12 @@ class Application:
 
     Always holds the foundation spine (validated config, resolved mode, injected
     clock, event bus, logger, and health monitor). ``driver`` is the run's engine —
-    a :class:`BacktestingEngine` when backtest edges are wired, and ``None`` for a
-    foundation-only application or until the Live Runtime lands (Phase 4). It is
-    always constructed here, never by the subsystems themselves.
+    a :class:`BacktestingEngine` (single strategy) or a
+    :class:`MultiStrategyBacktestingEngine` (a mapping of strategies) when backtest
+    edges are wired, and ``None`` for a foundation-only application or until the Live
+    Runtime lands (Phase 4). Single- vs multi-strategy is a wiring choice, not a code
+    branch: the same startup sequence produces either driver from the edges supplied.
+    It is always constructed here, never by the subsystems themselves.
     """
 
     config: AthenaConfig
@@ -71,7 +81,7 @@ class Application:
     event_bus: EventBus
     logger: StructuredLogger
     health_monitor: HealthMonitor
-    driver: BacktestingEngine | None = None
+    driver: _Driver | None = None
 
 
 class CompositionRoot:
@@ -95,10 +105,12 @@ class CompositionRoot:
         market_data: MarketDataPort | None = None,
         broker: Broker | None = None,
         strategy: Strategy | None = None,
-        portfolio: PortfolioEngine | None = None,
+        strategies: Mapping[StrategyId, Strategy] | None = None,
+        portfolio: _PortfolioSource | None = None,
         risk: RiskEngine | None = None,
         universe: Sequence[Symbol] | None = None,
         calendar: Sequence[datetime] | None = None,
+        sectors: Mapping[Symbol, str] | None = None,
     ) -> None:
         self._loader = loader
         self._secret_resolver = secret_resolver
@@ -110,10 +122,12 @@ class CompositionRoot:
         self._market_data = market_data
         self._broker = broker
         self._strategy = strategy
+        self._strategies = strategies
         self._portfolio = portfolio
         self._risk = risk
         self._universe = universe
         self._calendar = calendar
+        self._sectors = sectors
 
     def build(self) -> Application:
         """Run the fixed startup sequence and return the wired application."""
@@ -142,18 +156,29 @@ class CompositionRoot:
         """Reject a half-wired research pipeline before anything constructs.
 
         The research pipeline (edges + core + driver inputs) is one coherent unit:
-        a market-data provider and a broker, a strategy, a Portfolio Engine and a
-        Risk Engine, and the universe + calendar that bound a run. Either *none* of
-        these are injected (the foundation-only application) or *all* of them are.
-        A partial set — say a market-data provider but no broker — would otherwise
-        collapse silently to ``driver=None``, contradicting the composition-root
-        ethos that construction is total and validated before the first tick
-        (doc 09 §4.2). Missing pieces are named so the mistake is obvious.
+        a market-data provider and a broker, a *strategy source*, a Portfolio Engine
+        and a Risk Engine, and the universe + calendar that bound a run. Either
+        *none* of these are injected (the foundation-only application) or *all* of
+        them are. A partial set — say a market-data provider but no broker — would
+        otherwise collapse silently to ``driver=None``, contradicting the
+        composition-root ethos that construction is total and validated before the
+        first tick (doc 09 §4.2). Missing pieces are named so the mistake is obvious.
+
+        The strategy source is *exactly one* of a single ``strategy`` or a
+        ``strategies`` mapping — single- vs multi-strategy is a wiring decision, and
+        supplying both is a contradiction the root rejects rather than silently
+        favouring one. ``sectors`` is optional reference data, not part of the group.
         """
+        if self._strategy is not None and self._strategies is not None:
+            raise ConfigurationError(
+                "supply exactly one strategy source: a single `strategy` or a "
+                "`strategies` mapping, not both"
+            )
+        strategy_source = self._strategy if self._strategy is not None else self._strategies
         group = {
             "market_data": self._market_data,
             "broker": self._broker,
-            "strategy": self._strategy,
+            "strategy": strategy_source,
             "portfolio": self._portfolio,
             "risk": self._risk,
             "universe": self._universe,
@@ -220,24 +245,40 @@ class CompositionRoot:
     # --- Step 6 (Phase 1) -------------------------------------------------
     def _construct_core(
         self, config: AthenaConfig, edges: tuple[MarketDataPort, Broker] | None
-    ) -> tuple[Strategy, PortfolioEngine, RiskEngine] | None:
+    ) -> tuple[_StrategySource, _PortfolioSource, RiskEngine] | None:
         """Construct the mode-agnostic core, injecting the ports from step 5.
 
-        In this slice the core is the injected strategy, Portfolio Engine, and
-        the independent Risk Engine (the Feature Engine lands in later Phase-1
-        work, doc 04). Returns ``None`` when there are no edges to drive. The core
-        is identical across modes and never sees which adapters it got — and the
-        Risk gate is wired in unconditionally, so no run can exist without it.
+        In this slice the core is the injected strategy source (a single strategy or
+        a mapping of them), the Portfolio Engine of the matching arity, and the
+        independent Risk Engine (the Feature Engine lands in later Phase-1 work,
+        doc 04). Returns ``None`` when there are no edges to drive. The core is
+        identical across modes and never sees which adapters it got — and the Risk
+        gate is wired in unconditionally, so no run can exist without it.
         """
         if edges is None:
             return None
-        if self._strategy is None:
-            raise ConfigurationError("backtest core requires an injected strategy")
+        source = self._resolve_strategy_source()
+        if source is None:
+            raise ConfigurationError(
+                "backtest core requires an injected strategy or strategies mapping"
+            )
         if self._portfolio is None:
             raise ConfigurationError("backtest core requires an injected portfolio engine")
         if self._risk is None:
             raise ConfigurationError("backtest core requires an injected risk engine")
-        return (self._strategy, self._portfolio, self._risk)
+        return (source, self._portfolio, self._risk)
+
+    def _resolve_strategy_source(self) -> _StrategySource | None:
+        # Exactly-one-source is already enforced in _validate_research_wiring; here we
+        # simply pick whichever was supplied. An empty strategies mapping is a wiring
+        # error surfaced now rather than as a ContractViolation deep in the engine.
+        if self._strategies is not None:
+            if not self._strategies:
+                raise ConfigurationError(
+                    "strategies mapping is empty; supply at least one strategy"
+                )
+            return self._strategies
+        return self._strategy
 
     # --- Step 7 (Phase 1/4) ----------------------------------------------
     def _construct_driver(
@@ -246,16 +287,20 @@ class CompositionRoot:
         mode: RunMode,
         clock: Clock,
         edges: tuple[MarketDataPort, Broker] | None,
-        core: tuple[Strategy, PortfolioEngine, RiskEngine] | None,
-    ) -> BacktestingEngine | None:
+        core: tuple[_StrategySource, _PortfolioSource, RiskEngine] | None,
+    ) -> _Driver | None:
         """Construct the driver: the Backtesting Engine (simulated time) or, in
         Phase 4, the Live Runtime (wall-clock time), plus the Execution Engine
         wired to the broker port (docs 03/06).
 
         Mode is honoured by *wiring*, not branching: given backtest edges and a
-        backtest mode this returns a :class:`BacktestingEngine` bound to the
+        backtest mode this returns a :class:`BacktestingEngine` (single strategy) or
+        a :class:`MultiStrategyBacktestingEngine` (a strategies mapping) bound to the
         injected :class:`SimulatedClock`; paper/live wait for the Live Runtime and
-        return ``None`` for now; and with no edges there is no driver.
+        return ``None`` for now; and with no edges there is no driver. Single- vs
+        multi-strategy is dispatched on the *shape* of the injected source, so the
+        arity is a wiring decision the driver step resolves, never a code branch a
+        subsystem above takes.
         """
         if edges is None or core is None:
             return None
@@ -264,20 +309,39 @@ class CompositionRoot:
             # deferred to Phase 4. No backtest driver is built for those modes.
             return None
         market_data, broker = edges
-        strategy, portfolio, risk = core
+        source, portfolio, risk = core
         if self._universe is None or self._calendar is None:
             raise ConfigurationError("backtest driver requires a universe and a calendar")
         if not isinstance(clock, SimulatedClock):
             raise ConfigurationError("backtest driver requires a simulated clock")
+        if isinstance(source, Mapping):
+            if not isinstance(portfolio, MultiStrategyPortfolioEngine):
+                raise ConfigurationError(
+                    "a strategies mapping requires a MultiStrategyPortfolioEngine"
+                )
+            return MultiStrategyBacktestingEngine(
+                clock=clock,
+                calendar=self._calendar,
+                market_data=market_data,
+                strategies=source,
+                portfolio=portfolio,
+                risk=risk,
+                broker=broker,
+                universe=self._universe,
+                sectors=self._sectors,
+            )
+        if not isinstance(portfolio, PortfolioEngine):
+            raise ConfigurationError("a single strategy requires a PortfolioEngine")
         return BacktestingEngine(
             clock=clock,
             calendar=self._calendar,
             market_data=market_data,
-            strategy=strategy,
+            strategy=source,
             portfolio=portfolio,
             risk=risk,
             broker=broker,
             universe=self._universe,
+            sectors=self._sectors,
         )
 
     # --- Step 8 -----------------------------------------------------------
