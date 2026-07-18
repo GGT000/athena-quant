@@ -41,6 +41,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from athena.data.market_data import MarketDataPort
+from athena.domain.equity import EquityPoint
 from athena.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
@@ -76,11 +77,21 @@ class BacktestResult:
     but never filled before the calendar ended — an order submitted after the last
     session has no next-open to fill against, and that is an explicit result, not a
     silently discarded intent.
+
+    ``equity_points`` is the run's marked-to-market account-value timeline (doc 11
+    §4): one :class:`~athena.domain.equity.EquityPoint` per decision instant ``K``,
+    recording cash plus positions marked at the prices observed as of ``K``. It is
+    the substrate the Analytics subsystem (doc 11) and the Experiment Ledger (doc 07)
+    consume; emitting it here lets any engine run be handed straight to analysis or
+    surveillance without a separate marking pass. Positions are marked at the last
+    price observed at or before ``K`` (carry-forward, never a future price), so the
+    curve carries no lookahead.
     """
 
     fills: Sequence[Fill]
     rejections: Sequence[RejectedTarget] = ()
     unfilled_orders: Sequence[Order] = ()
+    equity_points: Sequence[EquityPoint] = ()
 
 
 def _observe(
@@ -99,6 +110,33 @@ def _observe(
 def _apply_fill(positions: dict[Symbol, int], fill: Fill) -> None:
     signed = fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
     positions[fill.symbol] = positions.get(fill.symbol, 0) + signed
+
+
+def _settle_cash(cash: Decimal, fill: Fill) -> Decimal:
+    # Cash moves by the traded notional net of the fill's statutory charges: a BUY
+    # spends notional plus charges, a SELL receives notional less charges (doc 03 §8).
+    # Charges always leave the account regardless of side.
+    notional = fill.price * fill.quantity
+    if fill.side is OrderSide.BUY:
+        return cash - notional - fill.charges.total
+    return cash + notional - fill.charges.total
+
+
+def _account_value(
+    cash: Decimal, positions: Mapping[Symbol, int], last_price: Mapping[Symbol, Decimal]
+) -> Decimal:
+    # Total account value = cash + positions marked at their last observed price. A
+    # held symbol always has a price: it was priced when its fill settled (seeded from
+    # the fill) and refreshed at every close it is observed. Flat positions contribute
+    # nothing and are skipped.
+    value = cash
+    for symbol, quantity in positions.items():
+        if quantity == 0:
+            continue
+        price = last_price.get(symbol)
+        if price is not None:
+            value += price * quantity
+    return value
 
 
 def _route(
@@ -145,11 +183,18 @@ def _drive(
     fills: list[Fill] = []
     rejections: list[RejectedTarget] = []
     positions: dict[Symbol, int] = {}
+    cash = capital
+    last_price: dict[Symbol, Decimal] = {}
+    equity_points: list[EquityPoint] = []
     for k in calendar:
         clock.advance_to(k)
         for fill in broker.execute_pending(as_of=k):
             fills.append(fill)
             _apply_fill(positions, fill)
+            cash = _settle_cash(cash, fill)
+            # Seed a mark for the traded symbol from the fill price, so a position is
+            # never unpriced even before its first post-settlement observation.
+            last_price[fill.symbol] = fill.price
         # Settlement invariant (doc 03 §4.2): under decide-on-close / fill-at-next-
         # open, every order routed at a prior decision instant has a next-open
         # strictly before this close, so it has just settled above. Assert it rather
@@ -163,6 +208,10 @@ def _drive(
             )
         observation = _observe(market_data, universe, k)
         prices = {symbol: bar.close for symbol, bar in observation.bars.items()}
+        # Refresh marks with everything observable as of K (never a future price),
+        # then record the account-value point for this instant (doc 11 §4).
+        last_price.update(prices)
+        equity_points.append(EquityPoint(at=k, value=_account_value(cash, positions, last_price)))
         target = decide(k, observation, prices)
         # RISK GATE (doc 05 §5) — the independent, unbypassable verdict sits here,
         # between proposal and routing. There is *no* code path from a proposed
@@ -183,6 +232,7 @@ def _drive(
         fills=tuple(fills),
         rejections=tuple(rejections),
         unfilled_orders=tuple(broker.unfilled()),
+        equity_points=tuple(equity_points),
     )
 
 

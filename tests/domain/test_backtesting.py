@@ -285,9 +285,31 @@ def test_sector_rule_is_evaluable_when_sectors_are_wired() -> None:
 
 def test_sector_rule_fails_safe_when_no_sectors_are_wired() -> None:
     # Same rule, same book, but no sector map: the rule cannot attribute the position
-    # and fails safe (doc 05 s5.4), so every target is rejected and nothing fills. This
+    # and fails safe (doc 05 §5.4), so every target is rejected and nothing fills. This
     # is why threading ``sectors`` is required to *use* the rule, not merely to pass it.
     guarded = RiskEngine(rules=[SectorConcentrationRule(max_sector_weight=Decimal(1))])
     result = _sector_engine(guarded, None).run()
     assert result.fills == ()
     assert result.rejections
+
+
+# --- 9. The run emits a marked-to-market equity curve ----------------------
+def test_run_emits_one_equity_point_per_decision_instant() -> None:
+    result = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
+    # Exactly one account-value point per session close, stamped at that close, in
+    # calendar order -- the substrate Analytics and the ledger consume (doc 11 §4).
+    assert [point.at for point in result.equity_points] == _CALENDAR
+    # The first close precedes any fill (buy-and-hold's order fills at the next open),
+    # so the book is flat and the account value is exactly the starting capital.
+    assert result.equity_points[0].value == _CAPITAL
+
+
+def test_equity_curve_marks_held_positions_at_observed_prices() -> None:
+    result = _driver(_build_app(BuyAndHoldStrategy(_SYM))).run()
+    curve = result.equity_points
+    # Buy-and-hold buys 1000 shares at the Jan-2 open (102) and they mark at the 200
+    # close: once the position is held the account value steps up by the unrealised
+    # gain, net of charges. The curve reflects marks, not just cash movement.
+    assert curve[0].value == _CAPITAL
+    assert curve[1].value > curve[0].value
+    assert curve[-1].value > _CAPITAL

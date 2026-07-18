@@ -32,34 +32,17 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Protocol, runtime_checkable
 
+from athena.domain.equity import EquityPoint as EquityPoint
 from athena.execution.broker import Fill, OrderSide
 from athena.execution.costs import Segment, TaxTreatment, classify_gain
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import Symbol
 
 # --- Run substrate (the read-only input) -------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class EquityPoint:
-    """One point on a run's account-value timeline (doc 11 §4).
-
-    ``value`` is the total account value (cash + marked positions) at ``at``. It is
-    part of the substrate a run records (doc 07); Analytics reads it, never writes
-    it. Value must be non-negative and the time zone-aware — the same time
-    discipline the rest of the platform enforces.
-    """
-
-    at: datetime
-    value: Decimal
-
-    def __post_init__(self) -> None:
-        if self.at.tzinfo is None or self.at.tzinfo.utcoffset(self.at) is None:
-            raise ContractViolation("equity point time must be timezone-aware")
-        if not isinstance(self.value, Decimal):
-            raise ContractViolation("equity value must be a Decimal")
-        if self.value < 0:
-            raise ContractViolation("equity value cannot be negative")
+#
+# ``EquityPoint`` now lives in ``athena.domain.equity`` so the domain backtest engines
+# can emit it without importing the research layer (doc 11 §4). It is re-exported here so
+# ``from athena.research.analytics import EquityPoint`` keeps working.
 
 
 @runtime_checkable
