@@ -8,17 +8,25 @@ out-of-sample-only reporting (in-sample fit can never masquerade as the result).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
+from athena.data.market_data import Bar, InMemoryMarketData
+from athena.domain.allocation import EqualAllocation
+from athena.domain.backtesting import MultiStrategyBacktestingEngine
+from athena.domain.portfolio import MultiStrategyPortfolioEngine, WeightedConstructor
+from athena.domain.risk import RiskEngine
 from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
+from athena.execution.broker import SimulatedBroker
+from athena.foundation.core.clock import SimulatedClock
 from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
+from athena.foundation.core.identifiers import StrategyId, Symbol
 from athena.research.analytics import EquityPoint, InMemorySubstrate, RunSubstrate
 from athena.research.validation import (
+    MultiStrategyWalkForwardValidator,
     WalkForwardPolicy,
     WalkForwardValidator,
     WalkForwardWindow,
@@ -26,6 +34,10 @@ from athena.research.validation import (
 )
 
 _SYM = Symbol("INFY")
+_A = Symbol("AAA")
+_B = Symbol("BBB")
+_S1 = StrategyId("s1")
+_S2 = StrategyId("s2")
 _EPOCH = datetime(2024, 1, 1, 15, 30, tzinfo=UTC)
 
 
@@ -222,3 +234,128 @@ def test_in_sample_diagnostic_is_separate_and_replays_training() -> None:
     for result in diagnostics:
         replayed = {point.at for point in result.oos_substrate.equity_curve()}
         assert replayed == set(result.window.train)
+
+
+# --- Multi-strategy validation (the many-strategy peer) -----------------------
+
+
+class _RecordingMultiRunner:
+    """A MultiStrategyBacktestRunner recording every (strategies, calendar) it replayed."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[dict[StrategyId, Strategy], tuple[datetime, ...]]] = []
+
+    def run(
+        self, strategies: Mapping[StrategyId, Strategy], calendar: Sequence[datetime]
+    ) -> RunSubstrate:
+        instants = tuple(calendar)
+        self.calls.append((dict(strategies), instants))
+        points = [EquityPoint(at=moment, value=Decimal(100)) for moment in instants]
+        return InMemorySubstrate(points, [])
+
+
+def test_multi_fit_sees_only_train_and_runner_sees_only_test() -> None:
+    runner = _RecordingMultiRunner()
+    strategies: dict[StrategyId, Strategy] = {_S1: _RecordingFittable(), _S2: _RecordingFittable()}
+    policy = WalkForwardPolicy(train_size=3, test_size=2)
+    report = MultiStrategyWalkForwardValidator(runner).validate(strategies, _calendar(10), policy)
+
+    windows = [result.window for result in report.results]
+    # Every strategy in the mapping was fit on exactly each window's train instants...
+    for strategy in strategies.values():
+        assert isinstance(strategy, _RecordingFittable)
+        for fit_instants, window in zip(strategy.fit_calls, windows, strict=True):
+            assert fit_instants == window.train
+    # ...and the runner only ever evaluated the out-of-sample test instants.
+    for (_, evaluated), window in zip(runner.calls, windows, strict=True):
+        assert evaluated == window.test
+
+
+def test_multi_report_combines_only_out_of_sample_substrate() -> None:
+    runner = _RecordingMultiRunner()
+    strategies: dict[StrategyId, Strategy] = {
+        _S1: BuyAndHoldStrategy(_A),
+        _S2: BuyAndHoldStrategy(_B),
+    }
+    policy = WalkForwardPolicy(train_size=3, test_size=2)
+    report = MultiStrategyWalkForwardValidator(runner).validate(strategies, _calendar(10), policy)
+
+    combined_instants = {point.at for point in report.combined_oos.equity_curve()}
+    expected_test_instants = {
+        moment for result in report.results for moment in result.window.test
+    }
+    assert combined_instants == expected_test_instants
+
+
+def _multi_bar(symbol: Symbol, offset: int) -> Bar:
+    day = 1 + offset
+    return Bar(
+        symbol=symbol,
+        session=date(2024, 1, day),
+        open_time=datetime(2024, 1, day, 9, 15, tzinfo=UTC),
+        close_time=datetime(2024, 1, day, 15, 30, tzinfo=UTC),
+        open=Decimal("100"),
+        high=Decimal("999"),
+        low=Decimal("1"),
+        close=Decimal("200"),
+        volume=1000,
+    )
+
+
+class _MultiEngineRunner:
+    """Adapts the real MultiStrategyBacktestingEngine to the runner seam.
+
+    Constructs the many-strategy engine over the window's calendar and returns its
+    BacktestResult viewed as substrate (equity_points + fills). This is the integration
+    seam the validator composes: proving the engine's output shape matches the port.
+    """
+
+    def __init__(self, data: InMemoryMarketData, universe: Sequence[Symbol]) -> None:
+        self._data = data
+        self._universe = tuple(universe)
+
+    def run(
+        self, strategies: Mapping[StrategyId, Strategy], calendar: Sequence[datetime]
+    ) -> RunSubstrate:
+        engine = MultiStrategyBacktestingEngine(
+            clock=SimulatedClock(calendar[0]),
+            calendar=calendar,
+            market_data=self._data,
+            strategies=strategies,
+            portfolio=MultiStrategyPortfolioEngine(
+                capital=Decimal(400_000),
+                allocation=EqualAllocation(),
+                constructor=WeightedConstructor(),
+            ),
+            risk=RiskEngine(),
+            broker=SimulatedBroker(self._data),
+            universe=self._universe,
+        )
+        result = engine.run()
+        return InMemorySubstrate(result.equity_points, result.fills)
+
+
+def test_multi_strategy_walk_forward_pins_the_engine_seam() -> None:
+    # A single integration smoke test: the real multi-strategy engine stands behind the
+    # runner port and its BacktestResult (equity_points + fills, added in Phase 3) flows
+    # straight through the validator. This proves the port shapes match end-to-end.
+    universe = [_A, _B]
+    data = InMemoryMarketData(
+        [_multi_bar(symbol, offset) for symbol in (_A, _B) for offset in range(8)]
+    )
+    calendar = tuple(_EPOCH + timedelta(days=offset) for offset in range(8))
+    runner = _MultiEngineRunner(data, universe)
+    report = MultiStrategyWalkForwardValidator(runner).validate(
+        {_S1: BuyAndHoldStrategy(_A), _S2: BuyAndHoldStrategy(_B)},
+        calendar,
+        WalkForwardPolicy(train_size=2, test_size=2),
+    )
+
+    assert report.results  # the calendar yields at least one full fold
+    # Every out-of-sample instant the engine marked appears in the combined substrate,
+    # and only those — the engine's equity curve reached the validator intact.
+    combined_instants = {point.at for point in report.combined_oos.equity_curve()}
+    expected_test_instants = {
+        moment for result in report.results for moment in result.window.test
+    }
+    assert combined_instants == expected_test_instants

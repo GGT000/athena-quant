@@ -26,7 +26,7 @@ out-of-sample designs, and it does so under three non-negotiable disciplines fro
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
@@ -34,6 +34,7 @@ from typing import Protocol, runtime_checkable
 from athena.domain.strategy import Strategy
 from athena.execution.broker import Fill
 from athena.foundation.core.errors import ContractViolation
+from athena.foundation.core.identifiers import StrategyId
 from athena.research.analytics import EquityPoint, InMemorySubstrate, RunSubstrate
 
 
@@ -182,6 +183,25 @@ class BacktestRunner(Protocol):
 
 
 @runtime_checkable
+class MultiStrategyBacktestRunner(Protocol):
+    """The multi-strategy peer of :class:`BacktestRunner` (doc 08 §5.2, doc 05 §4.2).
+
+    Same seam, wider payload: given a *mapping* of strategies and a calendar of decision
+    instants, produce the run's recorded :class:`RunSubstrate`. This is the shape the
+    :class:`~athena.domain.backtesting.MultiStrategyBacktestingEngine` presents once its
+    :class:`~athena.domain.backtesting.BacktestResult` is viewed as substrate (its
+    ``equity_points`` and ``fills``), so the many-strategy driver is walk-forward
+    validatable exactly as the single-strategy one is. Keeping it a distinct Protocol
+    (rather than widening ``BacktestRunner``) preserves the single-strategy contract
+    unchanged while letting the same validator machinery drive either arity.
+    """
+
+    def run(
+        self, strategies: Mapping[StrategyId, Strategy], calendar: Sequence[datetime]
+    ) -> RunSubstrate: ...
+
+
+@runtime_checkable
 class Fittable(Protocol):
     """A strategy (or model, doc 04 §7.3) that must be fit before it can be evaluated.
 
@@ -219,12 +239,69 @@ class WalkForwardReport:
     combined_oos: RunSubstrate
 
 
+# --- The shared orchestration (one loop, both arities) ------------------------
+
+
+def _fit_strategy(strategy: Strategy, train: Sequence[datetime]) -> Strategy:
+    if isinstance(strategy, Fittable):
+        # fit sees only the training instants — the structural leakage guarantee. The
+        # window guarantees train is non-empty, so an honest fit surface always exists.
+        return strategy.fit(train)
+    return strategy
+
+
+def _combine(substrates: Iterable[RunSubstrate]) -> RunSubstrate:
+    equity: list[EquityPoint] = []
+    fills: list[Fill] = []
+    for substrate in substrates:
+        equity.extend(substrate.equity_curve())
+        fills.extend(substrate.fills())
+    # Sort fills chronologically to match InMemorySubstrate's equity-curve treatment,
+    # so the combined substrate is time-ordered regardless of fold concatenation order.
+    fills.sort(key=lambda fill: fill.fill_time)
+    return InMemorySubstrate(equity, fills)
+
+
+def _replay_windows[Payload](
+    windows: Sequence[WalkForwardWindow],
+    *,
+    fit_for_window: Callable[[WalkForwardWindow], Payload],
+    run: Callable[[Payload, Sequence[datetime]], RunSubstrate],
+    side: Callable[[WalkForwardWindow], Sequence[datetime]],
+) -> tuple[WindowResult, ...]:
+    """The one walk-forward loop both validators share (mirrors ``_drive``, doc 03 §6).
+
+    The only pluggable steps are ``fit_for_window`` (how a window's *training* instants
+    produce the payload to replay — a single fitted strategy, or a mapping of them) and
+    ``run`` (how that payload is replayed over a set of instants). ``side`` selects which
+    instants the runner sees: a window's ``test`` for out-of-sample validation, or its
+    ``train`` for the in-sample diagnostic. The leakage-surface closure lives here, once:
+    the runner is only ever handed ``side(window)``, and fitting only ever sees
+    ``window.train``, so neither arity can drift into leaking.
+    """
+    results: list[WindowResult] = []
+    for window in windows:
+        payload = fit_for_window(window)
+        substrate = run(payload, side(window))
+        results.append(WindowResult(window=window, oos_substrate=substrate))
+    return tuple(results)
+
+
+def _test_side(window: WalkForwardWindow) -> Sequence[datetime]:
+    return window.test
+
+
+def _train_side(window: WalkForwardWindow) -> Sequence[datetime]:
+    return window.train
+
+
 class WalkForwardValidator:
     """Composes single runs into a walk-forward / out-of-sample design (doc 08 §5).
 
     Owns the windowing policy and the leakage-surface closure; delegates every actual
     replay to the injected :class:`BacktestRunner`. It never computes metrics — it returns
-    substrate for Analytics to interpret.
+    substrate for Analytics to interpret. :class:`MultiStrategyWalkForwardValidator` is its
+    many-strategy peer and runs the identical shared loop; only the payload differs.
     """
 
     def __init__(self, runner: BacktestRunner) -> None:
@@ -237,14 +314,14 @@ class WalkForwardValidator:
         policy: WalkForwardPolicy,
     ) -> WalkForwardReport:
         windows = generate_windows(calendar, policy)
-        results: list[WindowResult] = []
-        for window in windows:
-            fitted = self._fit_for_window(strategy, window)
-            # The runner only ever sees the test instants: the OOS surface, never train.
-            substrate = self._runner.run(fitted, window.test)
-            results.append(WindowResult(window=window, oos_substrate=substrate))
-        combined = self._combine(result.oos_substrate for result in results)
-        return WalkForwardReport(results=tuple(results), combined_oos=combined)
+        results = _replay_windows(
+            windows,
+            fit_for_window=lambda window: _fit_strategy(strategy, window.train),
+            run=self._runner.run,
+            side=_test_side,
+        )
+        combined = _combine(result.oos_substrate for result in results)
+        return WalkForwardReport(results=results, combined_oos=combined)
 
     def in_sample_diagnostic(
         self,
@@ -260,29 +337,71 @@ class WalkForwardValidator:
         """
 
         windows = generate_windows(calendar, policy)
-        diagnostics: list[WindowResult] = []
-        for window in windows:
-            fitted = self._fit_for_window(strategy, window)
-            substrate = self._runner.run(fitted, window.train)
-            diagnostics.append(WindowResult(window=window, oos_substrate=substrate))
-        return tuple(diagnostics)
+        return _replay_windows(
+            windows,
+            fit_for_window=lambda window: _fit_strategy(strategy, window.train),
+            run=self._runner.run,
+            side=_train_side,
+        )
+
+
+class MultiStrategyWalkForwardValidator:
+    """The many-strategy peer of :class:`WalkForwardValidator` (doc 08 §5, doc 05 §4.2).
+
+    Validates a *mapping* of strategies as one design: each fold fits every
+    :class:`Fittable` strategy on the window's training instants (stateless strategies
+    pass through untouched) and hands the whole mapping to the injected
+    :class:`MultiStrategyBacktestRunner` to replay out-of-sample. It runs the exact
+    shared loop the single-strategy validator does — the leakage closure, out-of-sample
+    discipline, and honest fold reporting are one implementation, not two — so the only
+    thing that differs from the single-strategy case is the payload's arity.
+    """
+
+    def __init__(self, runner: MultiStrategyBacktestRunner) -> None:
+        self._runner = runner
+
+    def validate(
+        self,
+        strategies: Mapping[StrategyId, Strategy],
+        calendar: Sequence[datetime],
+        policy: WalkForwardPolicy,
+    ) -> WalkForwardReport:
+        windows = generate_windows(calendar, policy)
+        results = _replay_windows(
+            windows,
+            fit_for_window=lambda window: self._fit_all(strategies, window.train),
+            run=self._runner.run,
+            side=_test_side,
+        )
+        combined = _combine(result.oos_substrate for result in results)
+        return WalkForwardReport(results=results, combined_oos=combined)
+
+    def in_sample_diagnostic(
+        self,
+        strategies: Mapping[StrategyId, Strategy],
+        calendar: Sequence[datetime],
+        policy: WalkForwardPolicy,
+    ) -> tuple[WindowResult, ...]:
+        """Replay each fold on its *training* window — a diagnostic, never a result.
+
+        The many-strategy mirror of :meth:`WalkForwardValidator.in_sample_diagnostic`,
+        kept symmetric so overfitting analysis is available at either arity without the
+        in-sample fit ever masquerading as the reported out-of-sample result (doc 08 §5.1).
+        """
+
+        windows = generate_windows(calendar, policy)
+        return _replay_windows(
+            windows,
+            fit_for_window=lambda window: self._fit_all(strategies, window.train),
+            run=self._runner.run,
+            side=_train_side,
+        )
 
     @staticmethod
-    def _fit_for_window(strategy: Strategy, window: WalkForwardWindow) -> Strategy:
-        if isinstance(strategy, Fittable):
-            # fit sees only the training instants — the structural leakage guarantee.
-            # The window guarantees train is non-empty, so an honest fit surface always exists.
-            return strategy.fit(window.train)
-        return strategy
-
-    @staticmethod
-    def _combine(substrates: Iterable[RunSubstrate]) -> RunSubstrate:
-        equity: list[EquityPoint] = []
-        fills: list[Fill] = []
-        for substrate in substrates:
-            equity.extend(substrate.equity_curve())
-            fills.extend(substrate.fills())
-        # Sort fills chronologically to match InMemorySubstrate's equity-curve treatment,
-        # so the combined substrate is time-ordered regardless of fold concatenation order.
-        fills.sort(key=lambda fill: fill.fill_time)
-        return InMemorySubstrate(equity, fills)
+    def _fit_all(
+        strategies: Mapping[StrategyId, Strategy], train: Sequence[datetime]
+    ) -> Mapping[StrategyId, Strategy]:
+        # Every strategy is fit on the same training instants; each Fittable learns, each
+        # stateless one passes through. The mapping's keys are preserved so the runner
+        # allocates across exactly the strategies that were validated.
+        return {sid: _fit_strategy(strategy, train) for sid, strategy in strategies.items()}
