@@ -23,7 +23,11 @@ from athena.execution.upstox import (
     UpstoxBroker,
     UpstoxTransport,
 )
-from athena.execution.upstox_transport import UpstoxCredentials, UpstoxHttpTransport
+from athena.execution.upstox_transport import (
+    UpstoxCredentials,
+    UpstoxHttpTransport,
+    _form_value,
+)
 from athena.foundation.core.identifiers import Symbol
 from athena.foundation.net.http import HttpError, HttpRequest, HttpResponse
 
@@ -183,6 +187,53 @@ def test_refresh_token_without_code_or_token_fails_auth() -> None:
     with pytest.raises(TransportError) as caught:
         transport.refresh_token()
     assert caught.value.failure is TransportFailure.AUTH
+
+
+def test_refresh_token_with_pre_obtained_token_makes_no_http_call() -> None:
+    # The bootstrap's "assembly performs no network I/O" guarantee depends on this: on the
+    # pre-obtained-token path refresh_token must confirm the token in-process, never hitting
+    # the token endpoint. An empty outcomes queue would raise on any send, so a clean return
+    # with zero recorded requests pins the short-circuit.
+    transport, client = _transport([], access_token="day-token", authorization_code=None)
+
+    transport.refresh_token()
+
+    assert client.requests == []
+
+
+def test_authorization_code_exchange_requires_a_client_secret() -> None:
+    # A default-constructed credentials object must not reach the token endpoint half-formed:
+    # an empty api_secret on the code-exchange path is a fail-fast AUTH error at construction,
+    # not a silent empty-secret POST that the venue would 401.
+    with pytest.raises(TransportError) as caught:
+        UpstoxCredentials(
+            api_key="key",
+            api_secret="",
+            redirect_uri="https://app.example.com/callback",
+            authorization_code="auth-code",
+        )
+    assert caught.value.failure is TransportFailure.AUTH
+
+
+def test_pre_obtained_token_needs_no_client_secret() -> None:
+    # The common operational path (a pre-obtained day token, no code) legitimately carries no
+    # client secret; construction must succeed.
+    credentials = UpstoxCredentials(
+        api_key="key",
+        api_secret="",
+        redirect_uri="",
+        access_token="day-token",
+    )
+    assert credentials.access_token == "day-token"
+
+
+def test_form_values_serialise_the_wire_way_not_the_python_way() -> None:
+    # Bools must encode as JSON-style true/false (not Python-cased True/False) and ints as
+    # their decimal form, so any future non-string form payload is wire-correct.
+    assert _form_value(True) == "true"
+    assert _form_value(False) == "false"
+    assert _form_value(7) == "7"
+    assert _form_value("auth-code") == "auth-code"
 
 
 def test_missing_access_token_on_authenticated_call_fails_auth() -> None:

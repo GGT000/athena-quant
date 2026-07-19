@@ -90,6 +90,27 @@ class UpstoxCredentials:
     access_token: str | None = None
     authorization_code: str | None = None
 
+    def __post_init__(self) -> None:
+        # The pre-obtained-token path (access_token set, no code) needs no client secret. But
+        # the code-exchange path posts api_key/api_secret/redirect_uri to the token endpoint,
+        # and an empty client secret would silently 401 at the venue. Fail fast at construction
+        # so a default-constructed credentials object can never reach the exchange half-formed.
+        if self.authorization_code is not None:
+            missing = [
+                name
+                for name, value in (
+                    ("api_key", self.api_key),
+                    ("api_secret", self.api_secret),
+                    ("redirect_uri", self.redirect_uri),
+                )
+                if not value
+            ]
+            if missing:
+                raise TransportError(
+                    TransportFailure.AUTH,
+                    f"authorization-code exchange requires {', '.join(missing)}",
+                )
+
 
 class UpstoxHttpTransport:
     """A concrete :class:`~athena.execution.upstox.UpstoxTransport` over the HTTP seam.
@@ -367,4 +388,16 @@ def _fill_time(trade: Mapping[str, object], as_of: datetime) -> datetime:
 
 
 def _urlencode_form(form: Mapping[str, object]) -> str:
-    return urlencode({key: str(value) for key, value in form.items()})
+    return urlencode({key: _form_value(value) for key, value in form.items()})
+
+
+def _form_value(value: object) -> str:
+    # Normalise the wire form so future non-string payloads encode the way an HTTP form
+    # expects, not the way Python's str() happens to render them. str(True) is "True"
+    # (Python-cased), which a venue reading a form body would not recognise; JSON-style
+    # "true"/"false" is the safe encoding. Ints serialise as their decimal form.
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(int(value))
+    return str(value)

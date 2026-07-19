@@ -1,4 +1,4 @@
-"""Operational bootstrap — assemble a runnable Upstox paper/live session (doc 09 s4.2).
+"""Operational bootstrap — assemble a runnable Upstox paper/live session (doc 09 §4.2).
 
 The composition root (:class:`~athena.foundation.composition.CompositionRoot`) wires the
 mode-agnostic object graph but is deliberately broker-agnostic: it takes a
@@ -12,7 +12,7 @@ Keeping this here, in the application ring, preserves two invariants at once: th
 broker-neutral (Upstox appears only at this outermost seam), and paper-versus-live remains a
 pure configuration choice — ``run_mode`` selects the mode, the same assembly builds either.
 
-Paper versus live — the one real divergence (doc 06 s5.3, ADR-0005). Both modes observe the
+Paper versus live — the one real divergence (doc 06 §5.3, ADR-0005). Both modes observe the
 *same* live Upstox market-data feed under a live clock; they differ only in what fills their
 orders. A **paper** run wires a :class:`~athena.execution.paper.PaperBroker` — the shared
 simulated fill core pointed at the live feed — so it commits **no real capital** and places
@@ -21,7 +21,7 @@ mechanics a backtest does. A **live** run wires the real
 :class:`~athena.execution.upstox.UpstoxBroker`, which places market orders on the venue. This
 is the single place that distinction is made; everything above the broker port is identical.
 
-Credential posture (doc 09 s5.4; ADR-0006). The day's Upstox access token is resolved from the
+Credential posture (doc 09 §5.4; ADR-0006). The day's Upstox access token is resolved from the
 ``broker_credentials`` secret reference through the injected
 :class:`~athena.foundation.config.secrets.SecretResolver`; it is never stored in the
 repository or a config file. The v1 operator flow is the pre-obtained-token path: the operator
@@ -73,7 +73,7 @@ _UPSTOX_BASE_URL = "https://api.upstox.com/v2"
 
 @dataclass(frozen=True, slots=True)
 class UpstoxAppCredentials:
-    """The non-secret Upstox application identity (doc 06 s5.2).
+    """The non-secret Upstox application identity (doc 06 §5.2).
 
     These identify the registered Upstox *app*, not the day's session, so they are stable
     configuration rather than a rotating secret. The rotating credential — the day's access
@@ -138,7 +138,7 @@ def build_upstox_session(
     The single injection seam that keeps this testable without a network is ``http_client``:
     production defaults to the stdlib :class:`~athena.foundation.net.http.UrllibHttpClient`,
     while a test supplies a fake. ``secret_resolver`` defaults to the environment resolver so
-    the day's token is read from the process environment (doc 09 s5.4). ``schedule`` defaults
+    the day's token is read from the process environment (doc 09 §5.4). ``schedule`` defaults
     to the daily-after-close NSE cadence; ``sleeper`` defaults to a real wall-clock wait
     against the application's clock.
 
@@ -155,7 +155,7 @@ def build_upstox_session(
 
     resolver = secret_resolver if secret_resolver is not None else EnvSecretResolver()
     # Config validation already guarantees the broker reference is present for paper/live;
-    # resolving it now turns an absent day-token into a fail-fast startup error (doc 09 s5.4).
+    # resolving it now turns an absent day-token into a fail-fast startup error (doc 09 §5.4).
     access_token = resolver.resolve(config.secret_refs[BROKER_SECRET_REF])
 
     client = http_client if http_client is not None else UrllibHttpClient()
@@ -166,7 +166,7 @@ def build_upstox_session(
         base_url=wiring.base_url,
     )
 
-    # The broker is where paper and live genuinely diverge (doc 06 s5.3, ADR-0005). Both
+    # The broker is where paper and live genuinely diverge (doc 06 §5.3, ADR-0005). Both
     # observe the SAME live Upstox feed under a live clock; they differ only in what fills
     # their orders. PAPER wires a PaperBroker -- the shared simulated fill core pointed at the
     # live feed -- so a paper session commits NO real capital and places NO order on the
@@ -187,7 +187,7 @@ def build_upstox_session(
             base_url=wiring.base_url,
         )
         live_broker = UpstoxBroker(transport)
-        # Pre-market OAuth step (doc 06 s5.2). On the pre-obtained-token path this validates
+        # Pre-market OAuth step (doc 06 §5.2). On the pre-obtained-token path this validates
         # the token is present without a network call; an absent token is a fail-safe
         # BrokerAuthError rather than a silent proceed onto an unauthenticated session.
         live_broker.refresh_session()

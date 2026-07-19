@@ -22,8 +22,15 @@ construction, the unbypassable risk gate, the shared execution engine — but wi
 - a **live clock** (`SystemClock`) with a freshness guard, instead of a simulated clock;
 - **live Upstox market data** (`UpstoxMarketData`) serving completed daily bars under the
   same point-in-time contract the backtest uses;
-- a **broker adapter** (`UpstoxBroker`) that, in paper mode, records intended orders and
-  positions without committing real capital.
+- a **paper broker** (`PaperBroker`) that simulates fills locally against the live feed —
+  the shared simulated fill core, pointed at real-time data — so the session commits **no
+  real capital** and places **no order on the exchange**, while keeping the identical
+  decide-on-close / fill-at-next-open mechanics a backtest uses.
+
+The broker is the one place paper and live genuinely diverge (doc 06 §5.3, ADR-0005): a
+**live** run wires `UpstoxBroker`, which places real market orders on the venue; a **paper**
+run wires `PaperBroker`, which never touches the exchange. Both satisfy the neutral `Broker`
+protocol, so the choice is a pure wiring decision made from `run_mode`.
 
 Mode is a **configuration** value (`run_mode`), realised by wiring at the composition root.
 Nothing in the core knows whether it is backtesting, papering, or trading live.
@@ -189,9 +196,10 @@ A risk rejection is *not* a halt; the session ticks through it.
 ## 9. Going live
 
 To trade real capital, change `run_mode` to `"live"` and use a funded account's token. The
-assembly, cadence, risk gate, and fail-safe behaviour are **identical** — paper and live
-differ only in the config value and the account behind the token. Before the first live
-session:
+assembly, cadence, risk gate, and fail-safe behaviour are **identical**; paper and live differ
+only in the config value and, as a consequence of it, the broker behind the execution engine —
+`PaperBroker` (simulated fills, no venue order) in paper, `UpstoxBroker` (real market orders)
+in live. Before the first live session:
 
 1. **Verify the Upstox wire.** Confirm every endpoint path, JSON field, and the OAuth exchange
    against Upstox's current v2 documentation, then run a paper session and reconcile its
