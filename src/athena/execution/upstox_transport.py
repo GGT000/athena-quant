@@ -1,0 +1,370 @@
+"""The concrete Upstox transport: the venue wire behind the broker adapter (ADR-0006).
+
+:class:`~athena.execution.upstox.UpstoxBroker` (Slice G) holds all *broker logic* over an
+injected :class:`~athena.execution.upstox.UpstoxTransport` seam; this module is the concrete
+implementation of that seam — the real HTTP + OAuth binding to Upstox's REST API. It is the
+one place that knows Upstox request/response JSON, endpoint paths, and error semantics, and
+it reaches the network only through the injected :class:`~athena.foundation.net.http.HttpClient`
+port, so every mapping and classification path here is unit-tested with a **fake client and
+zero network** (ADR-0006).
+
+**Unverified-against-live-API (honest disclosure, ADR-0006).** The exact endpoint paths and
+JSON field names below follow Upstox's published v2 API, but they have **not** been exercised
+against the live venue or a sandbox from here (no credential, no network). They are therefore
+the single deferred surface of Phase 4.5: isolated to this module, covered by fakes that
+assert the *shape* of the mapping, and flagged for verification against Upstox v2 before any
+real-money session. A correction to a field name or path touches nothing above this transport.
+
+**Instrument identity is injected, not resolved.** Upstox addresses instruments by an
+*instrument key* (e.g. ``NSE_EQ|INE002A01018``), while the neutral contract speaks in
+:class:`~athena.foundation.core.identifiers.Symbol`. Symbol -> instrument-key resolution is a
+Data-Engine concern (doc 02 instrument master, deferred), so it is supplied here as an
+injected mapping rather than fetched. Venue responses that carry a ``trading_symbol`` are read
+back into a :class:`Symbol` directly.
+
+**Error translation (doc 06 §5.2; ADR-0006).** A transport-level failure from the HTTP seam
+(:class:`~athena.foundation.net.http.HttpError`) is a fail-safe ``UNAVAILABLE``. An HTTP error
+*status* is classified here — ``401``/``403`` -> ``AUTH``, ``400``/``422`` -> ``REJECTED``,
+everything else non-2xx (``404``/``408``/``409``/``429``/``5xx``) -> ``UNAVAILABLE`` — into a
+:class:`~athena.execution.upstox.TransportError` tagged with a neutral
+:class:`~athena.execution.upstox.TransportFailure`, which the adapter above maps onto Athena's
+broker error taxonomy. A malformed but 2xx response is an unclassified ``TransportError``
+(fail-safe, still a halt).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
+
+from athena.execution.broker import Fill, Order
+from athena.execution.primitives import OrderSide
+from athena.execution.upstox import TransportError, TransportFailure, VenueFill
+from athena.foundation.core.identifiers import Symbol
+from athena.foundation.net.http import (
+    HttpClient,
+    HttpError,
+    HttpMethod,
+    HttpRequest,
+    HttpResponse,
+)
+
+#: The Upstox v2 API root. Configurable so a sandbox base can be substituted without a code
+#: change; the default targets the production host.
+DEFAULT_BASE_URL = "https://api.upstox.com/v2"
+
+# Upstox v2 endpoint paths (relative to the base URL). Grouped here so the unverified
+# surface (ADR-0006) is legible in one place.
+_TOKEN_PATH = "/login/authorization/token"
+_PLACE_ORDER_PATH = "/order/place"
+_TRADES_PATH = "/order/trades/get-trades-for-day"
+_POSITIONS_PATH = "/portfolio/short-term-positions"
+
+# The Upstox product code for compulsory-delivery equity settlement (doc 03 §8, v1 segment).
+_DELIVERY_PRODUCT = "D"
+
+
+@dataclass(frozen=True, slots=True)
+class UpstoxCredentials:
+    """The OAuth material an Upstox session needs (doc 06 §5.2; doc 09 §5.4).
+
+    Resolved from secret *references* at the composition boundary, never stored in the
+    repository. Upstox's v2 flow is a daily browser login that yields a short-lived
+    ``authorization_code``, which the app exchanges for an ``access_token`` valid until the
+    next pre-market cutoff. Two supply paths are supported so both the operational reality
+    and the exchange are testable:
+
+    - a pre-obtained ``access_token`` (the common case: the operator logs in out-of-band and
+      provides the day's token), used directly as the bearer credential; or
+    - an ``authorization_code`` plus ``api_key``/``api_secret``/``redirect_uri``, which
+      :meth:`UpstoxHttpTransport.refresh_token` exchanges for an access token.
+    """
+
+    api_key: str
+    api_secret: str
+    redirect_uri: str
+    access_token: str | None = None
+    authorization_code: str | None = None
+
+
+class UpstoxHttpTransport:
+    """A concrete :class:`~athena.execution.upstox.UpstoxTransport` over the HTTP seam.
+
+    Performs Upstox's real REST calls through the injected
+    :class:`~athena.foundation.net.http.HttpClient`, holds the current access token, and
+    translates venue failures into the neutral transport taxonomy. It contains no broker
+    logic (that lives in :class:`~athena.execution.upstox.UpstoxBroker`) — only request
+    construction, response parsing, and error classification.
+    """
+
+    def __init__(
+        self,
+        http_client: HttpClient,
+        credentials: UpstoxCredentials,
+        instrument_keys: Mapping[Symbol, str],
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+    ) -> None:
+        self._http = http_client
+        self._credentials = credentials
+        self._instrument_keys = dict(instrument_keys)
+        # Reverse map for reading venue responses that key by instrument token.
+        self._symbol_by_key = {key: symbol for symbol, key in self._instrument_keys.items()}
+        self._base_url = base_url.rstrip("/")
+        self._access_token = credentials.access_token
+
+    # --- UpstoxTransport ---------------------------------------------------
+    def refresh_token(self) -> None:
+        """Obtain a fresh access token, or confirm a pre-provided one exists.
+
+        With an ``authorization_code`` and client credentials, exchanges them at the token
+        endpoint and stores the resulting access token. Without a code, a pre-provided
+        ``access_token`` is accepted as-is; its absence is a fail-safe ``AUTH`` failure
+        rather than a silent proceed onto an unauthenticated session (doc 06 §5.2).
+        """
+        if self._credentials.authorization_code is None:
+            if self._access_token is None:
+                raise TransportError(
+                    TransportFailure.AUTH,
+                    "no access token and no authorization code to exchange",
+                )
+            return
+        body = {
+            "code": self._credentials.authorization_code,
+            "client_id": self._credentials.api_key,
+            "client_secret": self._credentials.api_secret,
+            "redirect_uri": self._credentials.redirect_uri,
+            "grant_type": "authorization_code",
+        }
+        payload = self._request(
+            HttpMethod.POST, _TOKEN_PATH, form_body=body, authenticated=False
+        )
+        token = _string_field(payload, "access_token")
+        self._access_token = token
+
+    def place_order(self, order: Order, submitted_at: datetime) -> str:
+        """Place a plain market order that realises the target and return its venue id.
+
+        The v1 order type is a market order (ADR-0005); ``submitted_at`` is accepted for the
+        contract's sake but Upstox timestamps the order itself. An unknown instrument (no
+        injected key) is a ``REJECTED`` failure — the order cannot be addressed to the venue.
+        """
+        instrument_key = self._instrument_keys.get(order.symbol)
+        if instrument_key is None:
+            raise TransportError(
+                TransportFailure.REJECTED,
+                f"no Upstox instrument key configured for {order.symbol.value}",
+            )
+        body = {
+            "quantity": order.quantity,
+            "product": _DELIVERY_PRODUCT,
+            "validity": "DAY",
+            "price": 0,
+            "instrument_token": instrument_key,
+            "order_type": "MARKET",
+            "transaction_type": "BUY" if order.side is OrderSide.BUY else "SELL",
+            "disclosed_quantity": 0,
+            "trigger_price": 0,
+            "is_amo": False,
+        }
+        payload = self._request(HttpMethod.POST, _PLACE_ORDER_PATH, json_body=body)
+        data = _mapping_field(payload, "data")
+        return _string_field(data, "order_id")
+
+    def poll_fills(self, as_of: datetime) -> Sequence[VenueFill]:
+        """Return the venue's trades for the day as neutral :class:`VenueFill`s (cumulative).
+
+        The adapter above de-duplicates by order id, so reporting the full day's trades on
+        every poll is correct — mirroring how a venue reports growing state, not a delta.
+        """
+        payload = self._request(HttpMethod.GET, _TRADES_PATH)
+        trades = _sequence_field(payload, "data")
+        fills: list[VenueFill] = []
+        for entry in trades:
+            trade = _as_mapping(entry, "trade")
+            fills.append(self._venue_fill(trade, as_of))
+        return tuple(fills)
+
+    def positions(self) -> Mapping[Symbol, int]:
+        """Return the venue's net position book (doc 06 §6), skipping flat holdings."""
+        payload = self._request(HttpMethod.GET, _POSITIONS_PATH)
+        rows = _sequence_field(payload, "data")
+        book: dict[Symbol, int] = {}
+        for entry in rows:
+            row = _as_mapping(entry, "position")
+            quantity = _int_field(row, "quantity")
+            if quantity == 0:
+                continue
+            book[self._resolve_symbol(row)] = quantity
+        return book
+
+    # --- Request/response plumbing ----------------------------------------
+    def _venue_fill(self, trade: Mapping[str, object], as_of: datetime) -> VenueFill:
+        order_id = _string_field(trade, "order_id")
+        side = _order_side(_string_field(trade, "transaction_type"))
+        quantity = _int_field(trade, "quantity")
+        price = _decimal_field(trade, "average_price")
+        fill = Fill(
+            symbol=self._resolve_symbol(trade),
+            side=side,
+            quantity=quantity,
+            price=price,
+            fill_time=_fill_time(trade, as_of),
+        )
+        return VenueFill(order_id=order_id, fill=fill)
+
+    def _resolve_symbol(self, row: Mapping[str, object]) -> Symbol:
+        # Prefer the instrument token (reverse-mapped through the injected keys); fall back
+        # to a trading symbol the venue reports. One of the two must be present.
+        token = row.get("instrument_token")
+        if isinstance(token, str) and token in self._symbol_by_key:
+            return self._symbol_by_key[token]
+        trading_symbol = row.get("trading_symbol")
+        if isinstance(trading_symbol, str) and trading_symbol.strip():
+            return Symbol(value=trading_symbol)
+        raise TransportError(None, "venue row has no resolvable instrument identity")
+
+    def _request(
+        self,
+        method: HttpMethod,
+        path: str,
+        *,
+        json_body: Mapping[str, object] | None = None,
+        form_body: Mapping[str, object] | None = None,
+        authenticated: bool = True,
+    ) -> object:
+        headers = {"Accept": "application/json"}
+        if authenticated:
+            if self._access_token is None:
+                raise TransportError(TransportFailure.AUTH, "no access token; refresh first")
+            headers["Authorization"] = f"Bearer {self._access_token}"
+        body: bytes | None = None
+        if json_body is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(dict(json_body)).encode("utf-8")
+        elif form_body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            body = _urlencode_form(form_body).encode("utf-8")
+        request = HttpRequest(
+            method=method, url=f"{self._base_url}{path}", headers=headers, body=body
+        )
+        try:
+            response = self._http.send(request)
+        except HttpError as exc:
+            # The request never produced a response: unknown state, fail safe.
+            raise TransportError(TransportFailure.UNAVAILABLE, str(exc)) from exc
+        if not response.is_success:
+            raise _classify_status(response)
+        return _parse_json(response)
+
+
+# --- Module-level parsing/classification helpers --------------------------
+# Kept free of transport state so they are trivially testable and reusable across the
+# request paths. Each raises a fail-safe TransportError on a malformed venue payload.
+
+
+def _classify_status(response: HttpResponse) -> TransportError:
+    """Map an HTTP error status onto the neutral transport taxonomy (ADR-0006)."""
+    message = _error_message(response)
+    if response.status in (401, 403):
+        return TransportError(TransportFailure.AUTH, message)
+    if response.status in (400, 422):
+        return TransportError(TransportFailure.REJECTED, message)
+    # 404/408/409/429/5xx and any other non-2xx: state is unknown or transient -> fail safe.
+    return TransportError(TransportFailure.UNAVAILABLE, message)
+
+
+def _error_message(response: HttpResponse) -> str:
+    # Best-effort extraction of a human-readable message; never itself a failure path.
+    try:
+        payload = response.json()
+    except json.JSONDecodeError:
+        return f"HTTP {response.status}"
+    if isinstance(payload, Mapping):
+        for key in ("message", "error", "errors"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return f"HTTP {response.status}: {value}"
+    return f"HTTP {response.status}"
+
+
+def _parse_json(response: HttpResponse) -> object:
+    try:
+        return response.json()
+    except json.JSONDecodeError as exc:
+        raise TransportError(None, f"malformed JSON from venue: {exc}") from exc
+
+
+def _as_mapping(value: object, what: str) -> Mapping[str, object]:
+    if not isinstance(value, Mapping):
+        raise TransportError(None, f"expected a JSON object for {what}")
+    return value
+
+
+def _mapping_field(payload: object, key: str) -> Mapping[str, object]:
+    mapping = _as_mapping(payload, "response")
+    value = mapping.get(key)
+    if not isinstance(value, Mapping):
+        raise TransportError(None, f"missing or malformed '{key}' object in response")
+    return value
+
+
+def _sequence_field(payload: object, key: str) -> Sequence[object]:
+    mapping = _as_mapping(payload, "response")
+    value = mapping.get(key)
+    if not isinstance(value, Sequence) or isinstance(value, str | bytes):
+        raise TransportError(None, f"missing or malformed '{key}' list in response")
+    return value
+
+
+def _string_field(payload: object, key: str) -> str:
+    mapping = _as_mapping(payload, "object")
+    value = mapping.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise TransportError(None, f"missing or empty '{key}' in response")
+    return value
+
+
+def _int_field(mapping: Mapping[str, object], key: str) -> int:
+    value = mapping.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TransportError(None, f"missing or non-integer '{key}' in response")
+    return value
+
+
+def _decimal_field(mapping: Mapping[str, object], key: str) -> Decimal:
+    value = mapping.get(key)
+    if not isinstance(value, int | float | str) or isinstance(value, bool):
+        raise TransportError(None, f"missing or non-numeric '{key}' in response")
+    try:
+        # str() first so a float is read via its shortest round-trippable repr, not its
+        # binary expansion, keeping fill prices reproducible (doc 02 money-as-Decimal).
+        return Decimal(str(value))
+    except InvalidOperation as exc:
+        raise TransportError(None, f"un-parseable decimal for '{key}': {value!r}") from exc
+
+
+def _order_side(transaction_type: str) -> OrderSide:
+    normalised = transaction_type.strip().upper()
+    if normalised == "BUY":
+        return OrderSide.BUY
+    if normalised == "SELL":
+        return OrderSide.SELL
+    raise TransportError(None, f"unrecognised transaction type {transaction_type!r}")
+
+
+def _fill_time(trade: Mapping[str, object], as_of: datetime) -> datetime:
+    # Upstox reports an exchange timestamp in epoch milliseconds; when absent or
+    # unparseable, fall back to the poll instant so a fill always carries a time.
+    raw = trade.get("exchange_timestamp")
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return datetime.fromtimestamp(raw / 1000, tz=UTC)
+    return as_of
+
+
+def _urlencode_form(form: Mapping[str, object]) -> str:
+    return urlencode({key: str(value) for key, value in form.items()})
