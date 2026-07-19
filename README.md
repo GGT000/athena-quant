@@ -28,12 +28,18 @@ The architecture is specified as a numbered, authoritative lineage. Each documen
 
 The architecture design phase is complete (docs `00`–`11`).
 
+**Operational runbooks** (how to *run* the platform, not architecture):
+
+| Runbook | Scope |
+|---------|-------|
+| [`RUNBOOK_PAPER_TRADING.md`](docs/RUNBOOK_PAPER_TRADING.md) | Paper/live trading a strategy on Upstox — config, daily token, cadence, fail-safe behaviour |
+
 ## Repository Layout
 
 | Path | Purpose |
 |------|---------|
 | `docs/` | Authoritative design documents (above) |
-| `src/` | Source code — `src/athena/` ring packages (`foundation`/`data`/`domain`/`execution`/`research`); module layout within each established in Phase 0 (see `01` §9) |
+| `src/` | Source code — `src/athena/` ring packages (`foundation`/`data`/`domain`/`execution`/`research`/`app`); module layout within each established in Phase 0 (see `01` §9) |
 | `tests/` | Unit, contract, and integration tests |
 | `research/` | Exploratory research notes and references |
 | `notebooks/` | Interactive exploration (never the home of production logic) |

@@ -14,6 +14,12 @@ stays testable and reusable without dragging a run loop behind it.
 
 from __future__ import annotations
 
+from athena.app.bootstrap import (
+    UpstoxAppCredentials,
+    UpstoxLiveWiring,
+    UpstoxSession,
+    build_upstox_session,
+)
 from athena.app.session import (
     DailyAfterCloseSchedule,
     LiveSession,
@@ -31,5 +37,9 @@ __all__ = [
     "SessionRunner",
     "SessionSchedule",
     "Sleeper",
+    "UpstoxAppCredentials",
+    "UpstoxLiveWiring",
+    "UpstoxSession",
     "WallClockSleeper",
+    "build_upstox_session",
 ]
