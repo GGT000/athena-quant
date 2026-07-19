@@ -12,14 +12,24 @@ Keeping this here, in the application ring, preserves two invariants at once: th
 broker-neutral (Upstox appears only at this outermost seam), and paper-versus-live remains a
 pure configuration choice — ``run_mode`` selects the mode, the same assembly builds either.
 
+Paper versus live — the one real divergence (doc 06 s5.3, ADR-0005). Both modes observe the
+*same* live Upstox market-data feed under a live clock; they differ only in what fills their
+orders. A **paper** run wires a :class:`~athena.execution.paper.PaperBroker` — the shared
+simulated fill core pointed at the live feed — so it commits **no real capital** and places
+**no order on the exchange**, while carrying the identical decide-on-close / fill-at-next-open
+mechanics a backtest does. A **live** run wires the real
+:class:`~athena.execution.upstox.UpstoxBroker`, which places market orders on the venue. This
+is the single place that distinction is made; everything above the broker port is identical.
+
 Credential posture (doc 09 s5.4; ADR-0006). The day's Upstox access token is resolved from the
 ``broker_credentials`` secret reference through the injected
 :class:`~athena.foundation.config.secrets.SecretResolver`; it is never stored in the
 repository or a config file. The v1 operator flow is the pre-obtained-token path: the operator
 logs in out-of-band each morning and exports the day's token to the environment. The
 authorization-code exchange lives at the transport layer for a future automated-login
-bootstrap; v1 uses the token directly. ``refresh_session`` is invoked here before the session
-is handed back so an absent token fails fast at assembly rather than mid-tick.
+bootstrap; v1 uses the token directly. For a live run, ``refresh_session`` is invoked here so
+an absent token fails fast at assembly rather than mid-tick; a paper run has no order-placing
+transport, so a bad token instead surfaces on the first live data read as a fail-safe error.
 
 Network posture. Assembly performs *no* network I/O on the pre-obtained-token path
 (``refresh_session`` short-circuits when a token is already present), so a bootstrapped
@@ -45,6 +55,8 @@ from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime
 from athena.domain.portfolio import MultiStrategyPortfolioEngine, PortfolioEngine
 from athena.domain.risk import RiskEngine
 from athena.domain.strategy import Strategy
+from athena.execution.broker import Broker
+from athena.execution.paper import PaperBroker
 from athena.execution.upstox import UpstoxBroker
 from athena.execution.upstox_transport import UpstoxCredentials, UpstoxHttpTransport
 from athena.foundation.composition import Application, CompositionRoot
@@ -147,19 +159,6 @@ def build_upstox_session(
     access_token = resolver.resolve(config.secret_refs[BROKER_SECRET_REF])
 
     client = http_client if http_client is not None else UrllibHttpClient()
-    credentials = UpstoxCredentials(
-        api_key=wiring.app_credentials.api_key,
-        api_secret=wiring.app_credentials.api_secret,
-        redirect_uri=wiring.app_credentials.redirect_uri,
-        access_token=access_token,
-    )
-    transport = UpstoxHttpTransport(
-        client,
-        credentials,
-        wiring.instrument_keys,
-        base_url=wiring.base_url,
-    )
-    broker = UpstoxBroker(transport)
     market_data = UpstoxMarketData(
         client,
         wiring.instrument_keys,
@@ -167,10 +166,37 @@ def build_upstox_session(
         base_url=wiring.base_url,
     )
 
-    # Pre-market OAuth step (doc 06 s5.2). On the pre-obtained-token path this validates the
-    # token is present without a network call; an absent token is a fail-safe BrokerAuthError.
-    broker.refresh_session()
-
+    # The broker is where paper and live genuinely diverge (doc 06 s5.3, ADR-0005). Both
+    # observe the SAME live Upstox feed under a live clock; they differ only in what fills
+    # their orders. PAPER wires a PaperBroker -- the shared simulated fill core pointed at the
+    # live feed -- so a paper session commits NO real capital and places NO order on the
+    # exchange, while carrying the identical decide-on-close / fill-at-next-open mechanics the
+    # backtest does. LIVE wires the real UpstoxBroker, which places market orders on the venue.
+    broker: Broker
+    if config.run_mode is RunMode.LIVE:
+        credentials = UpstoxCredentials(
+            api_key=wiring.app_credentials.api_key,
+            api_secret=wiring.app_credentials.api_secret,
+            redirect_uri=wiring.app_credentials.redirect_uri,
+            access_token=access_token,
+        )
+        transport = UpstoxHttpTransport(
+            client,
+            credentials,
+            wiring.instrument_keys,
+            base_url=wiring.base_url,
+        )
+        live_broker = UpstoxBroker(transport)
+        # Pre-market OAuth step (doc 06 s5.2). On the pre-obtained-token path this validates
+        # the token is present without a network call; an absent token is a fail-safe
+        # BrokerAuthError rather than a silent proceed onto an unauthenticated session.
+        live_broker.refresh_session()
+        broker = live_broker
+    else:  # RunMode.PAPER
+        # No transport, no order-placing edge, no real capital: the paper broker simulates
+        # fills locally against the live feed. A bad access token surfaces on the first live
+        # data read as a fail-safe DataError, halting before any simulated trade.
+        broker = PaperBroker(market_data)
     root = CompositionRoot(
         loader,
         secret_resolver=resolver,

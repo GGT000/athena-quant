@@ -32,6 +32,8 @@ from athena.domain.portfolio import (
 )
 from athena.domain.risk import RiskEngine
 from athena.domain.strategy import BuyAndHoldStrategy
+from athena.execution.paper import PaperBroker
+from athena.execution.upstox import UpstoxBroker
 from athena.foundation.config.loader import MappingConfigLoader
 from athena.foundation.config.models import RunMode
 from athena.foundation.config.secrets import MappingSecretResolver
@@ -115,6 +117,38 @@ def test_paper_config_builds_a_single_strategy_live_session() -> None:
     assert isinstance(session.runner, SessionRunner)
     assert session.application.mode is RunMode.PAPER
     assert isinstance(session.application.driver, LiveRuntime)
+
+
+def _broker_of(driver: object) -> object:
+    # Safety-critical invariant (doc 06 s5.3): the broker a session will route orders through
+    # decides whether real capital is at risk. It is deliberately encapsulated inside the
+    # execution engine, but *which* broker was wired is exactly the property these two tests
+    # must pin, so they reach through the one seam that holds it.
+    return driver._execution._broker  # type: ignore[attr-defined]  # noqa: SLF001
+
+
+# --- 1b. PAPER wires a PaperBroker: no real capital, no exchange order (doc 06 s5.3) ---
+def test_paper_mode_wires_the_paper_broker_not_the_live_broker() -> None:
+    session = build_upstox_session(
+        loader=_paper_config(RunMode.PAPER),
+        wiring=_single_wiring(),
+        secret_resolver=_resolver(),
+        http_client=_ExplodingHttpClient(),
+    )
+
+    assert isinstance(_broker_of(session.application.driver), PaperBroker)
+
+
+# --- 1c. LIVE wires the real UpstoxBroker (the one place real orders are placed) ---
+def test_live_mode_wires_the_real_upstox_broker() -> None:
+    session = build_upstox_session(
+        loader=_paper_config(RunMode.LIVE),
+        wiring=_single_wiring(),
+        secret_resolver=_resolver(),
+        http_client=_ExplodingHttpClient(),
+    )
+
+    assert isinstance(_broker_of(session.application.driver), UpstoxBroker)
 
 
 # --- 2. Multi-strategy is purely a wiring decision through the bootstrap too ---
