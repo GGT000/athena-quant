@@ -10,6 +10,7 @@ deployed strategies are surveilled. The producer signals; it never mutates the l
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
@@ -47,6 +48,8 @@ from athena.research.lifecycle import LifecycleStage, ResearchEngine
 from athena.research.live_surveillance import (
     DivergenceBuilder,
     LiveVsExpectedSurveillance,
+    SurveillanceCycle,
+    SurveillanceCycleReport,
     SurveillanceOutcome,
     UnassessableExpectation,
 )
@@ -237,3 +240,105 @@ def test_the_producer_never_mutates_the_ledger() -> None:
     before = len(harness.ledger.all())
     harness.review(_declining_live("112"))
     assert len(harness.ledger.all()) == before
+
+
+# --- The automated cycle over the deployed book -------------------------------
+
+
+class _MultiHarness:
+    """A knowledge base and producer over several deployed strategies, for cycle tests."""
+
+    def __init__(self, strategy_ids: Sequence[str]) -> None:
+        self.registry = HypothesisRegistry()
+        self.ledger = ExperimentLedger()
+        self.engine = ResearchEngine(registry=self.registry)
+        self.knowledge = KnowledgeBase(self.ledger, self.registry)
+
+        for sid in strategy_ids:
+            hid = HypothesisId(f"h-{sid}")
+            run_id = RunId(f"run-{sid}")
+            self.registry.register(
+                HypothesisRecord(
+                    hypothesis_id=hid,
+                    statement=f"edge for {sid}",
+                    origin=HypothesisOrigin.RESEARCHER,
+                )
+            )
+            self.ledger.append(
+                RunRecord(
+                    run_id=run_id,
+                    hypothesis_id=hid,
+                    data=DataProvenance(
+                        snapshot_id="snap/1",
+                        event_time_start=_EPOCH,
+                        event_time_end=_EPOCH,
+                        as_of=_EPOCH,
+                    ),
+                    code=CodeProvenance(component_versions={"engine": "1.0"}),
+                    configuration=RunConfiguration(universe=(_SYM,)),
+                    seeds={"numpy": 7},
+                    outputs=_outputs("100", "120"),  # expected total return 20%
+                    environment=EnvironmentFingerprint(dependencies={}, platform="test"),
+                )
+            )
+            self.engine.stage_of(hid)
+            while self.engine.stage_of(hid) is not LifecycleStage.PAPER_TRADING:
+                self.engine.promote(hid)
+            self.knowledge.record_deployment(
+                DeployedStrategyRecord(
+                    strategy_id=StrategyId(sid),
+                    hypothesis_id=hid,
+                    authorizing_run_id=run_id,
+                    stage="paper_trading",
+                    deployed_at=_EPOCH,
+                )
+            )
+
+        registry = MetricRegistry()
+        registry.register(TotalReturn())
+        self.producer = LiveVsExpectedSurveillance(
+            knowledge=self.knowledge,
+            ledger=self.ledger,
+            builder=DivergenceBuilder(AnalyticsEngine(registry)),
+            surveillance=DecaySurveillance(
+                detector=DecayDetector(),
+                engine=self.engine,
+                knowledge=self.knowledge,
+            ),
+        )
+
+    def cycle(self, resolve_live: object) -> SurveillanceCycleReport:
+        return SurveillanceCycle(
+            knowledge=self.knowledge,
+            producer=self.producer,
+            resolve_live=resolve_live,  # type: ignore[arg-type]
+        ).run(metric_id=_TOTAL_RETURN, observed_at=_EPOCH)
+
+
+def test_the_cycle_surveils_every_deployed_strategy_in_id_order() -> None:
+    # Deployed out of sorted order; the report must still come back sorted by strategy id.
+    harness = _MultiHarness(["s-charlie", "s-alpha", "s-bravo"])
+    report = harness.cycle(lambda _sid: _declining_live("118"))  # all healthy
+    surveilled = [outcome.strategy_id.value for outcome in report.outcomes]
+    assert surveilled == ["s-alpha", "s-bravo", "s-charlie"]
+    assert report.skipped == ()
+
+
+def test_the_cycle_skips_strategies_without_live_data_honestly() -> None:
+    harness = _MultiHarness(["s-alpha", "s-bravo"])
+    live_for = {StrategyId("s-alpha"): _declining_live("118")}
+    report = harness.cycle(lambda sid: live_for.get(sid))
+    assert [o.strategy_id.value for o in report.outcomes] == ["s-alpha"]
+    assert report.skipped == (StrategyId("s-bravo"),)
+
+
+def test_the_cycle_drives_the_actor_for_a_decayed_strategy() -> None:
+    harness = _MultiHarness(["s-alpha"])
+    report = harness.cycle(lambda _sid: _declining_live("112"))  # 40% shortfall -> degraded
+    assert len(report.outcomes) == 1
+    outcome = report.outcomes[0]
+    assert outcome.review is not None
+    assert outcome.review.action is SurveillanceAction.DEMOTED
+    assert harness.engine.stage_of(HypothesisId("h-s-alpha")) is (
+        LifecycleStage.WALK_FORWARD_VALIDATION
+    )

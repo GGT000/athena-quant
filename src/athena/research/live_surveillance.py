@@ -37,6 +37,7 @@ named here as a designed-for extension rather than approximated with an unspecif
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -243,4 +244,79 @@ class LiveVsExpectedSurveillance:
             assessment=assessment,
             review=review,
         )
+
+
+# --- The automated pass over the deployed book (doc 01 §4.19) -----------------
+
+#: How the cycle obtains a deployed strategy's live substrate. Returning ``None`` means "no live
+#: data yet" --- an honest skip, distinct from a strategy whose live run merely lacks a metric.
+LiveSubstrateResolver = Callable[[StrategyId], RunSubstrate | None]
+
+
+@dataclass(frozen=True, slots=True)
+class SurveillanceCycleReport:
+    """The result of one automated surveillance pass over the deployed book (doc 01 §4.19).
+
+    ``outcomes`` are the per-strategy :class:`SurveillanceOutcome`\\ s in deterministic strategy-id
+    order; ``skipped`` names the deployed strategies for which no live substrate was available yet
+    (a resolver ``None``). Skips are reported, not hidden: a strategy with no live data is
+    explicitly "not yet surveilled", never silently treated as healthy.
+    """
+
+    outcomes: Sequence[SurveillanceOutcome]
+    skipped: Sequence[StrategyId]
+
+
+class SurveillanceCycle:
+    """Runs Live-vs-Expected Surveillance over every deployed strategy (doc 01 §4.19).
+
+    The automated, mechanical part of the research loop: it iterates
+    :meth:`~athena.research.knowledge.KnowledgeBase.deployments` in deterministic strategy-id
+    order, obtains each strategy's live substrate through an injected :data:`LiveSubstrateResolver`
+    (a ``None`` result is an honest skip), and runs the :class:`LiveVsExpectedSurveillance`
+    producer for the rest. The *cadence* that invokes a cycle stays a wiring concern above this
+    class --- exactly as the session runner owns cadence above a single live tick (doc 01 §4.13
+    discipline) --- so the cycle itself is a pure, deterministic, wall-clock-free pass.
+    """
+
+    def __init__(
+        self,
+        *,
+        knowledge: KnowledgeBase,
+        producer: LiveVsExpectedSurveillance,
+        resolve_live: LiveSubstrateResolver,
+    ) -> None:
+        self._knowledge = knowledge
+        self._producer = producer
+        self._resolve_live = resolve_live
+
+    def run(
+        self, *, metric_id: MetricId, observed_at: datetime
+    ) -> SurveillanceCycleReport:
+        """Surveil every deployed strategy under ``metric_id`` as of ``observed_at``.
+
+        A single metric is surveilled across the deployed book in v1; per-strategy metric
+        selection (a strategy validated on a different headline metric) is a designed-for
+        extension. Iteration is sorted by strategy id so the report --- and any demotions it
+        triggers through the actor --- is reproducible regardless of deployment insertion order.
+        """
+        outcomes: list[SurveillanceOutcome] = []
+        skipped: list[StrategyId] = []
+        deployments = sorted(
+            self._knowledge.deployments(), key=lambda record: record.strategy_id.value
+        )
+        for deployment in deployments:
+            live = self._resolve_live(deployment.strategy_id)
+            if live is None:
+                skipped.append(deployment.strategy_id)
+                continue
+            outcomes.append(
+                self._producer.review_deployed(
+                    strategy_id=deployment.strategy_id,
+                    metric_id=metric_id,
+                    live=live,
+                    observed_at=observed_at,
+                )
+            )
+        return SurveillanceCycleReport(outcomes=tuple(outcomes), skipped=tuple(skipped))
 
