@@ -306,6 +306,15 @@ class KnowledgeBase:
     def deployments(self) -> Sequence[DeployedStrategyRecord]:
         return tuple(self._deployments.values())
 
+    def deployment_of(self, strategy_id: StrategyId) -> DeployedStrategyRecord | None:
+        """The deployment record for a strategy, or ``None`` if it is not deployed (doc 07 §7.2).
+
+        Live-vs-Expected Surveillance (doc 01 §4.19) resolves a deployed strategy's authorising
+        run through this lookup; ``None`` is the honest "not deployed" answer, never an error the
+        caller must catch to distinguish absence from failure.
+        """
+        return self._deployments.get(strategy_id)
+
     def links_from(self, kind: NodeKind, node_id: str) -> Sequence[KnowledgeLink]:
         return tuple(
             link

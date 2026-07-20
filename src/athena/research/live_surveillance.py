@@ -41,9 +41,15 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId
+from athena.foundation.core.identifiers import HypothesisId, StrategyId
 from athena.research.analytics import AnalyticsEngine, MetricId, RunSubstrate
-from athena.research.surveillance import DivergenceObservation
+from athena.research.experiment import ExperimentLedger
+from athena.research.knowledge import KnowledgeBase
+from athena.research.surveillance import (
+    DecayReview,
+    DecaySurveillance,
+    DivergenceObservation,
+)
 
 # --- The unassessable outcome (honesty made a type) --------------------------
 
@@ -137,3 +143,104 @@ class DivergenceBuilder:
             samples=len(live.equity_curve()),
             observed_at=observed_at,
         )
+
+
+# --- The coordinator (doc 01 §4.19) ------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SurveillanceOutcome:
+    """The self-describing result of surveilling one deployed strategy (doc 01 §4.19).
+
+    Carries the strategy and hypothesis surveilled, the ``assessment`` (a
+    :class:`~athena.research.surveillance.DivergenceObservation` when measurable, otherwise the
+    :class:`UnassessableExpectation` explaining why), and the ``review`` the decay actor returned
+    --- ``None`` exactly when the assessment was unassessable, so an all-clear is never conflated
+    with an inability to measure.
+    """
+
+    strategy_id: StrategyId
+    hypothesis_id: HypothesisId
+    assessment: DivergenceAssessment
+    review: DecayReview | None
+
+    @property
+    def is_assessable(self) -> bool:
+        return isinstance(self.assessment, DivergenceObservation)
+
+
+class LiveVsExpectedSurveillance:
+    """The Live-vs-Expected Surveillance subsystem (doc 01 §4.19).
+
+    Bridges three existing seams into the continuous monitoring loop the roadmap names: it reads
+    the *knowledge base* to learn which validated run authorised a deployment, reads the *ledger*
+    for that run's recorded substrate (the validated expectation), uses a :class:`DivergenceBuilder`
+    to compare it against the live substrate, and --- only when the comparison is assessable ---
+    hands the observation to the Phase-2 :class:`~athena.research.surveillance.DecaySurveillance`
+    actor.
+
+    It lives in the Research & Knowledge ring precisely because it must read validated
+    expectations from the knowledge base --- unlike the foundation's system-health monitoring
+    (doc 09 §7), which watches operational liveness and never reads the knowledge base. It
+    *signals*: it computes and surfaces divergence and lets the decay actor drive the gated,
+    recorded, reversible demotion through the Research Engine. It never demotes, trades, or
+    mutates the ledger itself (doc 01 §4.19).
+    """
+
+    def __init__(
+        self,
+        *,
+        knowledge: KnowledgeBase,
+        ledger: ExperimentLedger,
+        builder: DivergenceBuilder,
+        surveillance: DecaySurveillance,
+    ) -> None:
+        self._knowledge = knowledge
+        self._ledger = ledger
+        self._builder = builder
+        self._surveillance = surveillance
+
+    def review_deployed(
+        self,
+        *,
+        strategy_id: StrategyId,
+        metric_id: MetricId,
+        live: RunSubstrate,
+        observed_at: datetime,
+    ) -> SurveillanceOutcome:
+        """Surveil one deployed strategy against its recorded validated expectation.
+
+        Resolves the strategy's deployment record (its hypothesis and authorising run), fetches
+        the authorising run's substrate from the ledger as the expectation, and builds the
+        divergence. When the comparison is assessable it is reviewed by the decay actor and the
+        resulting :class:`~athena.research.surveillance.DecayReview` is returned in the outcome;
+        when it is not, the outcome carries the :class:`UnassessableExpectation` and a ``None``
+        review. A strategy with no deployment record is a misuse (only deployed strategies are
+        under surveillance) and is refused loudly.
+        """
+        deployment = self._knowledge.deployment_of(strategy_id)
+        if deployment is None:
+            raise ContractViolation(
+                f"{strategy_id} has no deployment record; only deployed strategies are "
+                "under live-vs-expected surveillance"
+            )
+        expected = self._ledger.get(deployment.authorizing_run_id).outputs
+        assessment = self._builder.build(
+            hypothesis_id=deployment.hypothesis_id,
+            metric_id=metric_id,
+            live=live,
+            expected=expected,
+            observed_at=observed_at,
+        )
+        review = (
+            self._surveillance.review(assessment)
+            if isinstance(assessment, DivergenceObservation)
+            else None
+        )
+        return SurveillanceOutcome(
+            strategy_id=strategy_id,
+            hypothesis_id=deployment.hypothesis_id,
+            assessment=assessment,
+            review=review,
+        )
+
