@@ -339,6 +339,30 @@ def test_transport_level_failure_is_unavailable() -> None:
     assert caught.value.failure is TransportFailure.UNAVAILABLE
 
 
+def test_upstox_nested_error_code_is_surfaced_in_the_message() -> None:
+    # Upstox reports errors as a list of objects, not a top-level string; the actionable code
+    # and message must reach the raised error so an operator sees why the venue refused.
+    body = {
+        "status": "error",
+        "errors": [{"errorCode": "UDAPI100058", "message": "Invalid token used"}],
+    }
+    transport, _ = _transport([_json_response(403, body)])
+    with pytest.raises(TransportError) as caught:
+        transport.place_order(Order(symbol=_ACME, side=OrderSide.BUY, quantity=1), _AS_OF)
+    assert caught.value.failure is TransportFailure.AUTH
+    assert "UDAPI100058" in str(caught.value)
+    assert "Invalid token used" in str(caught.value)
+
+
+def test_non_json_error_body_falls_back_to_a_raw_text_snippet() -> None:
+    # A CDN/HTML block is not JSON; the raw text must still surface rather than a bare status.
+    html = HttpResponse(status=403, body=b"<html><body>Forbidden by gateway</body></html>")
+    transport, _ = _transport([html])
+    with pytest.raises(TransportError) as caught:
+        transport.positions()
+    assert "Forbidden by gateway" in str(caught.value)
+
+
 def test_malformed_success_payload_is_unclassified_but_fail_safe() -> None:
     # A 2xx with the wrong shape is still a failure -> unclassified TransportError (halt).
     transport, _ = _transport([_json_response(200, {"data": {}})])

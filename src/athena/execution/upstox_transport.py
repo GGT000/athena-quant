@@ -322,17 +322,61 @@ def _classify_status(response: HttpResponse) -> TransportError:
 
 
 def _error_message(response: HttpResponse) -> str:
-    # Best-effort extraction of a human-readable message; never itself a failure path.
+    # Best-effort extraction of a human-readable message; never itself a failure path. Upstox
+    # returns a structured error envelope -- {"status":"error","errors":[{"errorCode":..,
+    # "message":..}]} -- so a bare top-level string is not enough: the actionable detail
+    # (e.g. UDAPI... codes) lives inside the ``errors`` list. A non-JSON body (a CDN/HTML
+    # block) falls back to a trimmed raw-text snippet so the reason is never fully swallowed.
     try:
         payload = response.json()
     except json.JSONDecodeError:
-        return f"HTTP {response.status}"
+        return _raw_text_message(response)
     if isinstance(payload, Mapping):
-        for key in ("message", "error", "errors"):
+        nested = _nested_error_detail(payload.get("errors"))
+        if nested:
+            return f"HTTP {response.status}: {nested}"
+        for key in ("message", "error"):
             value = payload.get(key)
             if isinstance(value, str) and value.strip():
                 return f"HTTP {response.status}: {value}"
-    return f"HTTP {response.status}"
+    return _raw_text_message(response)
+
+
+def _nested_error_detail(errors: object) -> str:
+    # Upstox's ``errors`` is a list of objects, each carrying an ``errorCode`` and ``message``.
+    # Join them into one "CODE: message" string so every code the venue reported is surfaced.
+    if not isinstance(errors, Sequence) or isinstance(errors, str):
+        return ""
+    parts: list[str] = []
+    for item in errors:
+        if not isinstance(item, Mapping):
+            continue
+        code = item.get("errorCode") or item.get("error_code")
+        message = item.get("message")
+        code_str = str(code).strip() if isinstance(code, str) and code.strip() else ""
+        msg_str = str(message).strip() if isinstance(message, str) and message.strip() else ""
+        if code_str and msg_str:
+            parts.append(f"{code_str}: {msg_str}")
+        elif msg_str:
+            parts.append(msg_str)
+        elif code_str:
+            parts.append(code_str)
+    return "; ".join(parts)
+
+
+def _raw_text_message(response: HttpResponse) -> str:
+    # Last resort: a trimmed snippet of the raw body so a non-JSON error (e.g. an HTML CDN
+    # block) still shows *something* actionable rather than a bare status code.
+    try:
+        text = response.text().strip()
+    except (UnicodeDecodeError, ValueError):
+        return f"HTTP {response.status}"
+    if not text:
+        return f"HTTP {response.status}"
+    snippet = " ".join(text.split())
+    if len(snippet) > 300:
+        snippet = snippet[:300] + "..."
+    return f"HTTP {response.status}: {snippet}"
 
 
 def _parse_json(response: HttpResponse) -> object:
