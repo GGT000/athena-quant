@@ -1,6 +1,6 @@
-# Project Athena — Documentation Index
+# Project Algroww — Documentation Index
 
-This folder holds the authoritative, numbered architecture documentation for Project Athena. Each document derives from and must remain consistent with the ones above it; where two conflict, the lower-numbered (higher) document prevails until amended.
+This folder holds the authoritative, numbered architecture documentation for Project Algroww. Each document derives from and must remain consistent with the ones above it; where two conflict, the lower-numbered (higher) document prevails until amended.
 
 > **New here? Start with [`00_PROJECT_SPEC.md`](00_PROJECT_SPEC.md)** — the constitution — then read in order.
 

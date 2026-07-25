@@ -1,12 +1,12 @@
-"""Error-taxonomy tests (doc 09 §4.5): every Athena error is catchable as one
+"""Error-taxonomy tests (doc 09 §4.5): every Algroww error is catchable as one
 base, and risk rejection is deliberately absent (it is control flow, not error).
 """
 
 from __future__ import annotations
 
-import athena.foundation.core.errors as errors
-from athena.foundation.core.errors import (
-    AthenaError,
+import algroww.foundation.core.errors as errors
+from algroww.foundation.core.errors import (
+    AlgrowwError,
     BrokerAuthError,
     BrokerError,
     BrokerUnavailable,
@@ -33,13 +33,13 @@ _CONCRETE = [
 _BROKER_TAXONOMY = [OrderRejected, BrokerUnavailable, BrokerAuthError]
 
 
-def test_all_errors_derive_from_athena_error() -> None:
+def test_all_errors_derive_from_algroww_error() -> None:
     for error_type in _CONCRETE:
-        assert issubclass(error_type, AthenaError)
+        assert issubclass(error_type, AlgrowwError)
 
 
-def test_athena_error_is_an_exception() -> None:
-    assert issubclass(AthenaError, Exception)
+def test_algroww_error_is_an_exception() -> None:
+    assert issubclass(AlgrowwError, Exception)
 
 
 def test_neutral_broker_taxonomy_derives_from_broker_error() -> None:

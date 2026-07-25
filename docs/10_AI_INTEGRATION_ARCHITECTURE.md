@@ -1,4 +1,4 @@
-# Project Athena — AI Integration Architecture
+# Project Algroww — AI Integration Architecture
 
 > **Document ID:** `docs/10_AI_INTEGRATION_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (AI integration surface)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** AI Integration Surface — the bounded, interface-mediated, auditable roles through which AI assistants participate in research
 
-This document specifies the **AI integration surface** — how AI assistants participate in Athena as bounded research collaborators. It answers one question: **how does AI amplify a solo researcher's reach without ever gaining unsupervised authority over capital or the ability to quietly corrupt the research record?**
+This document specifies the **AI integration surface** — how AI assistants participate in Algroww as bounded research collaborators. It answers one question: **how does AI amplify a solo researcher's reach without ever gaining unsupervised authority over capital or the ability to quietly corrupt the research record?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, no prompt templates, and no model-specific detail. Where this document conflicts with a higher document, the higher document prevails until amended.
 
@@ -14,7 +14,7 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 ## 1. Why This Layer Exists
 
-Athena is, by name and by intent, an **AI-assisted** research operating system. The constitution devotes an entire section to AI integration and lists it as a core component precisely because AI is meant to be integral — not a bolted-on chatbot, but a genuine participant in the research loop that multiplies what one person can do.
+Algroww is, by name and by intent, an **AI-assisted** research operating system. The constitution devotes an entire section to AI integration and lists it as a core component precisely because AI is meant to be integral — not a bolted-on chatbot, but a genuine participant in the research loop that multiplies what one person can do.
 
 But AI that can quietly produce wrong research or move capital is dangerous, and the danger is asymmetric: a plausible-but-wrong AI-generated backtest or an unsupervised AI trade can cost real money and destroy trust in the research record. So this layer's design is governed by a single tension and its resolution:
 
@@ -76,7 +76,7 @@ The last row is the hard line the constitution draws and every layer enforces: *
 AI proposes falsifiable hypotheses — grounded in the knowledge base (what has been tried, what failed, what regimes were observed) and in economic reasoning. A proposed hypothesis enters the Hypothesis Registry (doc 07 §6) with **provenance marked as AI-originated** and status PROPOSED. From that point it is indistinguishable in *treatment* from a human hypothesis: it must pass the same registration, validation, multiple-testing accounting, and gates (doc 08). AI can *suggest* what to test; it cannot decide that a test *passed*.
 
 ### 4.2 Implementation scaffolder
-Because every extension point in Athena is a clear contract with contract tests (doc 01 §8; doc 04 §9), AI can generate new features, strategies, and models against a *known shape*, with mechanical verification of correctness. This is the constitution's "AI-friendly by design" made concrete: the contracts constrain AI-generated code to the correct interface, the point-in-time and determinism guarantees are inherited from the layers below, and the contract tests catch violations. The researcher reviews; the tests enforce. AI-scaffolded code is not special — it is ordinary code that must pass the same review and tests as any other.
+Because every extension point in Algroww is a clear contract with contract tests (doc 01 §8; doc 04 §9), AI can generate new features, strategies, and models against a *known shape*, with mechanical verification of correctness. This is the constitution's "AI-friendly by design" made concrete: the contracts constrain AI-generated code to the correct interface, the point-in-time and determinism guarantees are inherited from the layers below, and the contract tests catch violations. The researcher reviews; the tests enforce. AI-scaffolded code is not special — it is ordinary code that must pass the same review and tests as any other.
 
 ### 4.3 Analyst and explainer
 AI reads the ledger and knowledge base (doc 07) and Analytics output (doc 01) to explain results, compare experiments, narrate why a strategy decayed, and surface patterns across the research history. Because results are reproducible and records immutable, its explanations are *checkable against the source of truth* — an AI narrative that contradicts the ledger is, by construction, wrong, and the ledger wins (doc 07 §7.3).
@@ -143,7 +143,7 @@ The AI-specific failure modes and how the architecture contains them:
 - **Attempted capital action.** Structurally impossible: no interface exposes capital authority to AI; the capital gates require human approval (doc 08 §7.2).
 - **AI unavailable or wrong.** The platform is fully operable *without* AI — AI is an amplifier, not a dependency. No core-domain subsystem depends on AI (mirroring Monitoring's non-dependency, doc 09 §7.5), so AI being absent, slow, or mistaken degrades *assistance*, never *correctness* or *safety*.
 
-The last point is important design discipline: **AI is never on the critical path of correctness or safety.** Removing it makes Athena slower to research with, not wrong or unsafe.
+The last point is important design discipline: **AI is never on the critical path of correctness or safety.** Removing it makes Algroww slower to research with, not wrong or unsafe.
 
 ---
 
@@ -184,12 +184,12 @@ These encode the layer's defining invariants — interface-mediation, no capital
 
 ## 10. How This Completes the Architecture
 
-With the AI integration surface specified, the architecture's *core-component* documentation is essentially complete. The component the constitution named last — the one that most distinguishes Athena from any conventional trading or research tool — is now defined with the same rigor as the rest, and, crucially, *without weakening any guarantee below it*. AI is woven in as an amplifier of research velocity and honesty, bounded by the very interfaces, reproducibility, gating, and immutability that the earlier documents established. (One further subsystem doc, `11_ANALYTICS_ARCHITECTURE.md`, specifies Analytics — metric computation over the immutable ledger substrate — so that every subsystem in `01` §3 has a home document.)
+With the AI integration surface specified, the architecture's *core-component* documentation is essentially complete. The component the constitution named last — the one that most distinguishes Algroww from any conventional trading or research tool — is now defined with the same rigor as the rest, and, crucially, *without weakening any guarantee below it*. AI is woven in as an amplifier of research velocity and honesty, bounded by the very interfaces, reproducibility, gating, and immutability that the earlier documents established. (One further subsystem doc, `11_ANALYTICS_ARCHITECTURE.md`, specifies Analytics — metric computation over the immutable ledger substrate — so that every subsystem in `01` §3 has a home document.)
 
 The full design lineage:
 
 ```
-   00  Constitution (why Athena exists)
+   00  Constitution (why Algroww exists)
    01  System blueprint (how it is organized)
    02  Data (point-in-time, survivorship-free, corporate actions)
    03  Backtesting (no-lookahead, deterministic, reproducible)

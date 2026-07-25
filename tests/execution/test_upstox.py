@@ -14,20 +14,20 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Fill, Order, OrderSide
-from athena.execution.upstox import (
+from algroww.execution.broker import Fill, Order, OrderSide
+from algroww.execution.upstox import (
     TransportError,
     TransportFailure,
     UpstoxBroker,
     VenueFill,
 )
-from athena.foundation.core.errors import (
+from algroww.foundation.core.errors import (
     BrokerAuthError,
     BrokerError,
     BrokerUnavailable,
     OrderRejected,
 )
-from athena.foundation.core.identifiers import Symbol
+from algroww.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
 _WHEN = datetime(2024, 1, 2, 9, 15, tzinfo=UTC)

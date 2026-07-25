@@ -11,12 +11,12 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.allocation import (
+from algroww.domain.allocation import (
     EqualAllocation,
     FixedWeightAllocation,
 )
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import StrategyId
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import StrategyId
 
 _A = StrategyId("alpha")
 _B = StrategyId("bravo")

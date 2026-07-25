@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from athena.foundation.core.clock import SimulatedClock
-from athena.foundation.core.identifiers import RunId
-from athena.foundation.logging.core import (
+from algroww.foundation.core.clock import SimulatedClock
+from algroww.foundation.core.identifiers import RunId
+from algroww.foundation.logging.core import (
     CorrelationContext,
     LogLevel,
     RecordingSink,

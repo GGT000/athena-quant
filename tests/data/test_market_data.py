@@ -7,9 +7,9 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, ExecutionQuote, InMemoryMarketData
-from athena.foundation.core.errors import ContractViolation, DataError
-from athena.foundation.core.identifiers import Symbol
+from algroww.data.market_data import Bar, ExecutionQuote, InMemoryMarketData
+from algroww.foundation.core.errors import ContractViolation, DataError
+from algroww.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
 

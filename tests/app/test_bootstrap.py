@@ -17,29 +17,29 @@ from decimal import Decimal
 
 import pytest
 
-from athena.app.bootstrap import (
+from algroww.app.bootstrap import (
     UpstoxAppCredentials,
     UpstoxLiveWiring,
     build_upstox_session,
 )
-from athena.app.session import DailyAfterCloseSchedule, SessionRunner
-from athena.domain.allocation import EqualAllocation
-from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime
-from athena.domain.portfolio import (
+from algroww.app.session import DailyAfterCloseSchedule, SessionRunner
+from algroww.domain.allocation import EqualAllocation
+from algroww.domain.live import LiveRuntime, MultiStrategyLiveRuntime
+from algroww.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
     WeightedConstructor,
 )
-from athena.domain.risk import RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy
-from athena.execution.paper import PaperBroker
-from athena.execution.upstox import UpstoxBroker
-from athena.foundation.config.loader import MappingConfigLoader
-from athena.foundation.config.models import RunMode
-from athena.foundation.config.secrets import MappingSecretResolver
-from athena.foundation.core.errors import ConfigurationError
-from athena.foundation.core.identifiers import StrategyId, Symbol
-from athena.foundation.net.http import HttpRequest, HttpResponse
+from algroww.domain.risk import RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy
+from algroww.execution.paper import PaperBroker
+from algroww.execution.upstox import UpstoxBroker
+from algroww.foundation.config.loader import MappingConfigLoader
+from algroww.foundation.config.models import RunMode
+from algroww.foundation.config.secrets import MappingSecretResolver
+from algroww.foundation.core.errors import ConfigurationError
+from algroww.foundation.core.identifiers import StrategyId, Symbol
+from algroww.foundation.net.http import HttpRequest, HttpResponse
 
 _SYM = Symbol("INFY")
 _INSTRUMENT_KEYS = {_SYM: "NSE_EQ|INE009A01021"}

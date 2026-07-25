@@ -1,10 +1,10 @@
-# Project Athena — Roadmap
+# Project Algroww — Roadmap
 
 > **Document ID:** `docs/99_ROADMAP.md`
 > **Status:** Living document (updated as milestones are reached)
 > **Parent documents:** `docs/00_PROJECT_SPEC.md` §12 (philosophical sequencing), and all subsystem design docs (`01`–`11`)
 
-This is the operational roadmap for Project Athena. It promotes the philosophical phase sequencing from `00_PROJECT_SPEC.md` §12 into the single place where **dated commitments, active milestones, and progress tracking** live.
+This is the operational roadmap for Project Algroww. It promotes the philosophical phase sequencing from `00_PROJECT_SPEC.md` §12 into the single place where **dated commitments, active milestones, and progress tracking** live.
 
 **Division of responsibility (to avoid drift):**
 - **`00_PROJECT_SPEC.md` §12** owns the *philosophy and ordering* of the phases — *why* the sequence is what it is. It is constitutional and changes rarely.
@@ -48,7 +48,7 @@ Futures and then options, with the lot-size, expiry, and margin machinery they r
 
 These are acknowledged now so they are not invented ad hoc later; none is a v1 deliverable, and each fits the existing contracts rather than requiring a redesign:
 
-- **Regulatory & bookkeeping surfaces.** A solo Indian-market operator will eventually need **contract-note ingestion and reconciliation** against Athena's ledger, **capital-gains reporting** (LTCG/STCG), and **audit trails** suitable for SEBI/ITR purposes. The groundwork already exists: the cost-model contract is segment- and holding-duration-aware (doc 03 §8), Analytics computes tax-aware total return (doc 11), and the ledger is immutable and auditable (doc 07). These become a reconciliation/reporting capability layered on top — not a change to the core.
+- **Regulatory & bookkeeping surfaces.** A solo Indian-market operator will eventually need **contract-note ingestion and reconciliation** against Algroww's ledger, **capital-gains reporting** (LTCG/STCG), and **audit trails** suitable for SEBI/ITR purposes. The groundwork already exists: the cost-model contract is segment- and holding-duration-aware (doc 03 §8), Analytics computes tax-aware total return (doc 11), and the ledger is immutable and auditable (doc 07). These become a reconciliation/reporting capability layered on top — not a change to the core.
 - **Resilience: secondary live-data path.** A broker-independent fallback data provider to decouple the live-data edge from the execution broker (the Upstox coupling caveat, docs 02 §2 / 06 §5.3).
 - **Corporate-action election policy.** Live/backtest handling of elective actions (rights/buyback/OFS/merger elections) beyond the v1 neutral baseline (doc 02 §5.4).
 

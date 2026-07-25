@@ -24,8 +24,8 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.execution.broker import (
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.execution.broker import (
     Broker,
     BrokerCapabilities,
     Fill,
@@ -33,9 +33,9 @@ from athena.execution.broker import (
     OrderSide,
     SimulatedBroker,
 )
-from athena.execution.paper import PaperBroker
-from athena.execution.upstox import UpstoxBroker, VenueFill
-from athena.foundation.core.identifiers import Symbol
+from algroww.execution.paper import PaperBroker
+from algroww.execution.upstox import UpstoxBroker, VenueFill
+from algroww.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
 

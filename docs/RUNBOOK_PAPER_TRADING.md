@@ -52,9 +52,9 @@ Nothing in the core knows whether it is backtesting, papering, or trading live.
    master; for now they are provided explicitly.
 3. **The day's access token.** Upstox v2 uses a daily browser login: you log in, receive a
    short-lived `authorization_code`, and exchange it for an `access_token` valid until the
-   next pre-market cutoff (~03:30 IST). Athena automates all of this except the browser login
+   next pre-market cutoff (~03:30 IST). Algroww automates all of this except the browser login
    itself (which needs your Upstox username/password/PIN/TOTP and is deliberately never seen or
-   stored by Athena) — see §4.
+   stored by Algroww) — see §4.
 
 ---
 
@@ -82,7 +82,7 @@ Notes:
 
 ## 4. Acquiring the day's token (automated login)
 
-Athena ships a one-command login helper that collapses the daily ritual to a single browser
+Algroww ships a one-command login helper that collapses the daily ritual to a single browser
 login. It is the recommended path.
 
 **One-time setup.** Put your app credentials in the git-ignored secrets folder:
@@ -129,22 +129,22 @@ to run — a missing or stale credential can never lead to a half-started sessio
 
 There is no config-file schema for the *research wiring* itself — the strategy, portfolio
 engine, risk engine, and universe are Python objects assembled in a small startup script. The
-bootstrap (`athena.app.build_upstox_session`) constructs the Upstox edges from the resolved
+bootstrap (`algroww.app.build_upstox_session`) constructs the Upstox edges from the resolved
 token, drives them through the validated composition root, and returns a `SessionRunner`.
 
 ```python
 from decimal import Decimal
 
-from athena.app import (
+from algroww.app import (
     UpstoxAppCredentials,
     UpstoxLiveWiring,
     build_upstox_session,
 )
-from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
-from athena.domain.risk import RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy
-from athena.foundation.config.loader import TomlConfigLoader
-from athena.foundation.core.identifiers import Symbol
+from algroww.domain.portfolio import PortfolioEngine, WeightedConstructor
+from algroww.domain.risk import RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy
+from algroww.foundation.config.loader import TomlConfigLoader
+from algroww.foundation.core.identifiers import Symbol
 
 INFY = Symbol("INFY")
 
@@ -271,7 +271,7 @@ in live. Before the first live session:
    This was confirmed live on 2026-07-25: stages 1–2 of `scripts/verify_upstox.py` (data +
    account) passed and the order POST was **authenticated and reached the endpoint** — the only
    block was the static-IP policy, so the wire format itself is validated up to that gate. To
-   clear it: obtain a static IP (a fixed ISP IP, or run Athena from a cloud VM / VPN egress with
+   clear it: obtain a static IP (a fixed ISP IP, or run Algroww from a cloud VM / VPN egress with
    a stable public IP), then register that IP in the Upstox developer console under your app's
    settings. Order placement only works from a machine whose public IP matches a registered one.
 

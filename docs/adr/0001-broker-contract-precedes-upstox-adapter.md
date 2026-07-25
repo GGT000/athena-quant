@@ -7,7 +7,7 @@
 
 ## Context
 
-Athena must remain **broker-independent**: the Execution Engine and everything above it talk only to a broker-agnostic contract, and specific brokers are interchangeable adapters (`06` §5). Upstox is the intended first live broker.
+Algroww must remain **broker-independent**: the Execution Engine and everything above it talk only to a broker-agnostic contract, and specific brokers are interchangeable adapters (`06` §5). Upstox is the intended first live broker.
 
 There is a subtle, high-consequence sequencing risk: if the Upstox **adapter is written before the broker contract is fixed**, the contract will be silently shaped by Upstox's capability set — its GTT / Cover-Order / Bracket-Order semantics, its auth flow, its rate limits. This is vendor lock-in *through the interface*: a form of coupling that no amount of later adapter-swapping can undo, because the abstraction itself would have been molded to one vendor. It would only surface — painfully — when a second broker is attempted.
 

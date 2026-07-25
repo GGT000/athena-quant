@@ -15,11 +15,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from athena.domain.risk import KillSwitch
-from athena.execution.broker import BrokerCapabilities, Fill, Order, OrderSide
-from athena.execution.engine import ExecutionEngine, PositionDiscrepancy
-from athena.foundation.core.errors import BrokerUnavailable
-from athena.foundation.core.identifiers import Symbol
+from algroww.domain.risk import KillSwitch
+from algroww.execution.broker import BrokerCapabilities, Fill, Order, OrderSide
+from algroww.execution.engine import ExecutionEngine, PositionDiscrepancy
+from algroww.foundation.core.errors import BrokerUnavailable
+from algroww.foundation.core.identifiers import Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

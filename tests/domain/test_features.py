@@ -13,8 +13,8 @@ from decimal import Decimal, getcontext, localcontext
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.features import (
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.features import (
     CrossSectionalRank,
     FeatureContext,
     FeatureEngine,
@@ -26,9 +26,9 @@ from athena.domain.features import (
     RollingVolatility,
     SimpleMovingAverage,
 )
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
-from athena.foundation.core.numeric import DECIMAL_PRECISION, install_decimal_context
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import Symbol
+from algroww.foundation.core.numeric import DECIMAL_PRECISION, install_decimal_context
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

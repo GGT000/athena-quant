@@ -13,18 +13,18 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.risk import KillSwitch
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId
-from athena.research.experiment import (
+from algroww.domain.risk import KillSwitch
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId
+from algroww.research.experiment import (
     ExperimentLedger,
     HypothesisOrigin,
     HypothesisRecord,
     HypothesisRegistry,
 )
-from athena.research.knowledge import KnowledgeBase
-from athena.research.lifecycle import LifecycleStage, ResearchEngine, TransitionKind
-from athena.research.surveillance import (
+from algroww.research.knowledge import KnowledgeBase
+from algroww.research.lifecycle import LifecycleStage, ResearchEngine, TransitionKind
+from algroww.research.surveillance import (
     DecayDetector,
     DecayPolicy,
     DecaySeverity,
@@ -152,8 +152,8 @@ def test_degraded_demotes_exactly_one_rung_and_is_recorded() -> None:
 def test_demotion_is_reversible() -> None:
     from decimal import Decimal as _D
 
-    from athena.domain.risk import RiskDecision, RiskVerdict
-    from athena.research.gates import (
+    from algroww.domain.risk import RiskDecision, RiskVerdict
+    from algroww.research.gates import (
         Approval,
         ApprovalActor,
         ApprovalActorKind,

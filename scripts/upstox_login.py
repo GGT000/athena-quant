@@ -2,7 +2,7 @@
 
 Upstox access tokens last only until the next 03:30 IST cutoff, so a token has to be minted
 once per trading day. This script automates every part of that ritual except the browser login
-itself (which needs the operator's Upstox username, password, and PIN/TOTP -- Athena never sees
+itself (which needs the operator's Upstox username, password, and PIN/TOTP -- Algroww never sees
 those). It:
 
   1. reads the app credentials (api_key / api_secret / redirect_uri) from
@@ -30,7 +30,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from athena.execution.upstox_auth import (
+from algroww.execution.upstox_auth import (
     AppCredentials,
     FileTokenStore,
     build_login_url,
@@ -38,8 +38,8 @@ from athena.execution.upstox_auth import (
     extract_authorization_code,
     read_app_credentials,
 )
-from athena.foundation.core.errors import AthenaError
-from athena.foundation.net.http import UrllibHttpClient
+from algroww.foundation.core.errors import AlgrowwError
+from algroww.foundation.net.http import UrllibHttpClient
 
 _SECRETS_DIR = Path(__file__).resolve().parent.parent / ".secrets"
 _CREDENTIALS_FILE = _SECRETS_DIR / "upstox_credentials.json"
@@ -113,5 +113,5 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main(sys.argv[1:]))
-    except AthenaError as error:
+    except AlgrowwError as error:
         _fail(str(error))

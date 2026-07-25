@@ -12,15 +12,15 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from athena.domain.allocation import EqualAllocation, FixedWeightAllocation
-from athena.domain.portfolio import (
+from algroww.domain.allocation import EqualAllocation, FixedWeightAllocation
+from algroww.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
     TargetPortfolio,
     WeightedConstructor,
 )
-from athena.domain.strategy import Intent
-from athena.foundation.core.identifiers import StrategyId, Symbol
+from algroww.domain.strategy import Intent
+from algroww.foundation.core.identifiers import StrategyId, Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

@@ -11,14 +11,14 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.portfolio import (
+from algroww.domain.portfolio import (
     PortfolioEngine,
     TargetPortfolio,
     WeightedConstructor,
 )
-from athena.domain.strategy import Intent
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
+from algroww.domain.strategy import Intent
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

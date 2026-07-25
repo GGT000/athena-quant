@@ -4,7 +4,7 @@ kill-switch discipline (signals + alerts, never trades).
 
 from __future__ import annotations
 
-from athena.foundation.monitoring.core import (
+from algroww.foundation.monitoring.core import (
     HealthMonitor,
     HealthResult,
     HealthStatus,

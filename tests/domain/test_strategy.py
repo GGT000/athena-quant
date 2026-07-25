@@ -9,14 +9,14 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.features import FeatureEngine, FeatureRegistry, Momentum
-from athena.domain.strategy import (
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.features import FeatureEngine, FeatureRegistry, Momentum
+from algroww.domain.strategy import (
     BuyAndHoldStrategy,
     FeatureThresholdStrategy,
     Observation,
 )
-from athena.foundation.core.identifiers import Symbol
+from algroww.foundation.core.identifiers import Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

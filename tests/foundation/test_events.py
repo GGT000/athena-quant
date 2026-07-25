@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from athena.foundation.core.events import InProcessEventBus
+from algroww.foundation.core.events import InProcessEventBus
 
 
 @dataclass(frozen=True)

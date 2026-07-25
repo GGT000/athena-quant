@@ -1,7 +1,7 @@
 """Staged, safe verification of the live Upstox v2 wire binding (ADR-0006).
 
-The Upstox transport (``athena.execution.upstox_transport``) and market-data feed
-(``athena.data.upstox_data``) are unit-tested behind a fake HTTP client with canned JSON.
+The Upstox transport (``algroww.execution.upstox_transport``) and market-data feed
+(``algroww.data.upstox_data``) are unit-tested behind a fake HTTP client with canned JSON.
 Their endpoint paths, request bodies, and response shapes have been cross-checked against the
 official Upstox Python SDK models, but a real round-trip against the live venue can only be
 done with a genuine access token. This script *is* that round-trip, staged from zero-risk to
@@ -45,14 +45,14 @@ import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from athena.data.upstox_data import UpstoxMarketData
-from athena.execution.broker import Order
-from athena.execution.primitives import OrderSide
-from athena.execution.upstox_auth import FileTokenStore, load_valid_token
-from athena.execution.upstox_transport import UpstoxCredentials, UpstoxHttpTransport
-from athena.foundation.core.errors import AthenaError
-from athena.foundation.core.identifiers import Symbol
-from athena.foundation.net.http import UrllibHttpClient
+from algroww.data.upstox_data import UpstoxMarketData
+from algroww.execution.broker import Order
+from algroww.execution.primitives import OrderSide
+from algroww.execution.upstox_auth import FileTokenStore, load_valid_token
+from algroww.execution.upstox_transport import UpstoxCredentials, UpstoxHttpTransport
+from algroww.foundation.core.errors import AlgrowwError
+from algroww.foundation.core.identifiers import Symbol
+from algroww.foundation.net.http import UrllibHttpClient
 
 _TOKEN_ENV = "UPSTOX_ACCESS_TOKEN"
 _TOKEN_FILE = Path(__file__).resolve().parent.parent / ".secrets" / "upstox_token.json"
@@ -71,7 +71,7 @@ def _read_token() -> str:
         return env_token
     try:
         return load_valid_token(FileTokenStore(_TOKEN_FILE), now=datetime.now(tz=UTC))
-    except AthenaError:
+    except AlgrowwError:
         return ""
 
 
@@ -189,7 +189,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Staged verification of the live Upstox v2 binding (ADR-0006).",
     )
-    parser.add_argument("--symbol", required=True, help="Athena symbol, e.g. INFY")
+    parser.add_argument("--symbol", required=True, help="Algroww symbol, e.g. INFY")
     parser.add_argument(
         "--instrument-key",
         required=True,
@@ -259,7 +259,7 @@ def main(argv: list[str]) -> int:
             place_test_order(
                 symbol, args.instrument_key, args.base_url, side, args.quantity, args.amo
             )
-    except AthenaError as exc:
+    except AlgrowwError as exc:
         _fail(f"venue call failed ({type(exc).__name__}): {exc}")
     print("DONE: all requested stages passed.")
     return 0

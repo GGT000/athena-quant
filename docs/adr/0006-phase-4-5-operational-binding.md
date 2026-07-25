@@ -46,7 +46,7 @@ invariant; they are the concrete operational realisation of the deferred binding
 
 - **All venue I/O passes through an injectable HTTP-client seam in the foundation.**
   A single `HttpClient` port (`send(HttpRequest) -> HttpResponse`) plus value types
-  and a transport-level `HttpError` live in `athena.foundation.net`, a peer of the
+  and a transport-level `HttpError` live in `algroww.foundation.net`, a peer of the
   existing infra adapters (`EnvSecretResolver`, `SystemClock`). The concrete
   implementation, `UrllibHttpClient`, uses the **standard library** (`urllib.request`)
   so the project keeps `dependencies = []` (ADR-0002 discipline). The client returns
@@ -92,8 +92,8 @@ invariant; they are the concrete operational realisation of the deferred binding
   `LiveSession` shape (`preflight()` + `tick() -> TickReport`), so it is agnostic to
   single- vs multi-strategy.
 
-- **`athena.app` is a new outermost orchestration ring.** The `SessionRunner` and the
-  paper-session bootstrap live here. Like the composition root, `athena.app` is an
+- **`algroww.app` is a new outermost orchestration ring.** The `SessionRunner` and the
+  paper-session bootstrap live here. Like the composition root, `algroww.app` is an
   assembly layer with the privilege to import `domain`, `data`, `execution`, and
   `foundation`; nothing inner imports it. The bootstrap assembles the Upstox edges from
   resolved secrets, hands them to the existing `CompositionRoot` (unchanged — edges are
@@ -120,7 +120,7 @@ invariant; they are the concrete operational realisation of the deferred binding
   deterministic and unit-testable without wall-clock sleeping. The `SessionRunner`
   owns cadence; the runtime owns one step.
 - **Let the composition root construct the Upstox edges from config.** Rejected: it
-  would couple the broker-agnostic root to a specific vendor. The `athena.app`
+  would couple the broker-agnostic root to a specific vendor. The `algroww.app`
   bootstrap constructs the concrete edges and injects them, preserving the root's
   neutrality (the edges remain injected ports, exactly as today).
 
@@ -155,7 +155,7 @@ was confirmed and three genuine bugs were fixed:
   candles need **no** authorization.
 - **Bug 1 - Cloudflare User-Agent block.** `api.upstox.com` sits behind Cloudflare, which
   rejects Python's default `Python-urllib/x` UA with `403 Error 1010`. `UrllibHttpClient`
-  now sends an honest product UA (`athena-quant/x`) unless the caller sets one. This
+  now sends an honest product UA (`algroww-quant/x`) unless the caller sets one. This
   blocked *all* live calls, data and orders.
 - **Bug 2 - day-interval range cap.** The `day` interval rejects spans wider than ~1 year
   (`400 UDAPI1148`). `UpstoxMarketData` now fetches in `<=300`-day windows and concatenates;

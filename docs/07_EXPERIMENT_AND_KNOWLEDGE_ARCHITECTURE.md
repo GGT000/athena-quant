@@ -1,4 +1,4 @@
-# Project Athena — Experiment & Knowledge Architecture
+# Project Algroww — Experiment & Knowledge Architecture
 
 > **Document ID:** `docs/07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (experiment ledger & knowledge base)
@@ -6,15 +6,15 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Experiment Manager, experiment ledger, run records & provenance, reproducibility mechanism, knowledge base, hypothesis registry, observations/failures capture, querying & comparison
 
-This document specifies the **experiment and knowledge layer** — the subsystem that makes Athena a *research operating system* rather than a backtesting pipeline. It answers one question: **how does every run, result, observation, and failure become a permanent, reproducible, queryable part of a body of knowledge that compounds over years?**
+This document specifies the **experiment and knowledge layer** — the subsystem that makes Algroww a *research operating system* rather than a backtesting pipeline. It answers one question: **how does every run, result, observation, and failure become a permanent, reproducible, queryable part of a body of knowledge that compounds over years?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, no schemas with column types, and no algorithms — those belong to the implementation phase that descends from this document. Where this document conflicts with a higher document, the higher document prevails until amended.
 
 ---
 
-## 1. Why This Layer Is the Point of Athena
+## 1. Why This Layer Is the Point of Algroww
 
-The constitution states that Athena's value is not any single strategy but the **growing, permanent, queryable body of validated and invalidated knowledge** about the market. That claim — "research compounds" — is made real *here*, or it is not made real at all. Every other subsystem produces or acts on results; this layer is what turns those results into durable, retrievable, trustworthy knowledge.
+The constitution states that Algroww's value is not any single strategy but the **growing, permanent, queryable body of validated and invalidated knowledge** about the market. That claim — "research compounds" — is made real *here*, or it is not made real at all. Every other subsystem produces or acts on results; this layer is what turns those results into durable, retrievable, trustworthy knowledge.
 
 Without this layer, a solo researcher's work decays in the ways the problem statement describes: insights live in memory and scattered notebooks, dead ends are re-explored months later, promising ideas are forgotten, and no result can be trusted because none can be reproduced. This subsystem exists to defeat all of that. It has two tightly-related responsibilities:
 
@@ -73,7 +73,7 @@ The **Experiment Manager is the only writer of the ledger**, and the ledger is *
 ## 4. The Experiment Ledger
 
 ### 4.1 Purpose
-Be the immutable, append-only record of *every* run Athena ever performs — the single source of truth from which any result can be reproduced and against which any claim can be checked.
+Be the immutable, append-only record of *every* run Algroww ever performs — the single source of truth from which any result can be reproduced and against which any claim can be checked.
 
 ### 4.2 What counts as an "experiment"
 An experiment is *any execution of the pipeline that produces a result worth remembering*: a single-period backtest, a walk-forward validation, a parameter sweep (each run within it is a record, grouped under the sweep), a paper-trading episode, and a live-trading episode. Live trading is recorded exactly like research (docs 01/06) — a live day is an experiment whose "result" is the realized behavior, so the same reproducibility and comparison machinery applies to production.
@@ -190,7 +190,7 @@ Each iteration of the research lifecycle deposits durable residue: a new hypothe
 - The body of knowledge about Indian-market behavior grows monotonically, encoded durably rather than in fallible memory.
 - AI assistants (doc 10) reason over this accumulated context, so their contributions compound alongside the researcher's.
 
-The value of Athena at year three is precisely this accumulated, connected, reproducible knowledge — which no fresh start could replicate. That is why this layer, not the backtester or the executor, is the true product.
+The value of Algroww at year three is precisely this accumulated, connected, reproducible knowledge — which no fresh start could replicate. That is why this layer, not the backtester or the executor, is the true product.
 
 ---
 

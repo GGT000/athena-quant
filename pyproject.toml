@@ -1,7 +1,7 @@
 [project]
-name = "athena"
+name = "algroww"
 version = "0.1.0"
-description = "Project Athena — an AI-assisted quantitative research operating system for the Indian markets"
+description = "Project Algroww — an AI-assisted quantitative research operating system for the Indian markets"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []

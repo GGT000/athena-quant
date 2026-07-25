@@ -1,4 +1,4 @@
-# Project Athena — Research Lifecycle Architecture
+# Project Algroww — Research Lifecycle Architecture
 
 > **Document ID:** `docs/08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (Research Engine & lifecycle orchestration)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Research Engine, research lifecycle state machine, validation orchestration (walk-forward / out-of-sample), multiple-testing accounting, promotion gates, decay detection & demotion
 
-This document specifies the **research lifecycle layer** — the Research Engine that drives an idea from hypothesis to production and back into knowledge. It answers one question: **how does Athena orchestrate the scientific method over trading strategies so that only genuinely-validated ideas reach capital, and every step is honest, gated, and reversible?**
+This document specifies the **research lifecycle layer** — the Research Engine that drives an idea from hypothesis to production and back into knowledge. It answers one question: **how does Algroww orchestrate the scientific method over trading strategies so that only genuinely-validated ideas reach capital, and every step is honest, gated, and reversible?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no algorithms (including no specific statistical formulae) — those belong to the implementation phase that descends from this document. Where this document conflicts with a higher document, the higher document prevails until amended.
 
@@ -14,7 +14,7 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 ## 1. Why This Layer Exists
 
-Docs 02–06 define the pipeline that *executes* a research run; doc 07 defines how runs and hypotheses are *recorded*. But nothing yet defines the *workflow* that decides **which runs to perform, in what order, with what statistical discipline, and when an idea has earned the right to trade real capital.** That workflow is the Research Engine, and it is what makes Athena a disciplined scientific instrument rather than a fast way to overfit.
+Docs 02–06 define the pipeline that *executes* a research run; doc 07 defines how runs and hypotheses are *recorded*. But nothing yet defines the *workflow* that decides **which runs to perform, in what order, with what statistical discipline, and when an idea has earned the right to trade real capital.** That workflow is the Research Engine, and it is what makes Algroww a disciplined scientific instrument rather than a fast way to overfit.
 
 The constitution frames every strategy as a **scientific hypothesis** and insists the platform "refuse to let the researcher fool themselves." The failure modes it names — overfitting, multiple-testing inflation, data snooping, hindsight rationalization, premature capital deployment — are all failures of *process*, not of any single backtest. The Research Engine is where that process is encoded and enforced, so that the honest path is the *default* path and the dishonest shortcuts are structurally difficult.
 
@@ -268,7 +268,7 @@ These encode the layer's defining invariants — no-skip lifecycle, out-of-sampl
 
 ## 13. How This Completes the Research Operating System
 
-With the research lifecycle layer specified, Athena's identity as a *research operating system* is architecturally complete:
+With the research lifecycle layer specified, Algroww's identity as a *research operating system* is architecturally complete:
 
 - **The pipeline (docs 02–06)** can *execute* research runs and trades.
 - **The knowledge layer (doc 07)** makes every run and hypothesis permanent, reproducible, and queryable.

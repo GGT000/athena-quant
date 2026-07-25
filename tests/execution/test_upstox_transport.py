@@ -15,21 +15,21 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Order
-from athena.execution.primitives import OrderSide
-from athena.execution.upstox import (
+from algroww.execution.broker import Order
+from algroww.execution.primitives import OrderSide
+from algroww.execution.upstox import (
     TransportError,
     TransportFailure,
     UpstoxBroker,
     UpstoxTransport,
 )
-from athena.execution.upstox_transport import (
+from algroww.execution.upstox_transport import (
     UpstoxCredentials,
     UpstoxHttpTransport,
     _form_value,
 )
-from athena.foundation.core.identifiers import Symbol
-from athena.foundation.net.http import HttpError, HttpRequest, HttpResponse
+from algroww.foundation.core.identifiers import Symbol
+from algroww.foundation.net.http import HttpError, HttpRequest, HttpResponse
 
 
 class _FakeHttpClient:

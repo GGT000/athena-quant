@@ -14,17 +14,17 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.backtesting import BacktestingEngine
-from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
-from athena.domain.risk import MaxPositionValueRule, RiskEngine, SectorConcentrationRule
-from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
-from athena.execution.broker import BrokerCapabilities, Fill, Order, OrderSide, SimulatedBroker
-from athena.foundation.composition import Application, CompositionRoot
-from athena.foundation.config.loader import MappingConfigLoader
-from athena.foundation.core.clock import SimulatedClock
-from athena.foundation.core.errors import ConfigurationError, ContractViolation
-from athena.foundation.core.identifiers import Symbol
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.backtesting import BacktestingEngine
+from algroww.domain.portfolio import PortfolioEngine, WeightedConstructor
+from algroww.domain.risk import MaxPositionValueRule, RiskEngine, SectorConcentrationRule
+from algroww.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
+from algroww.execution.broker import BrokerCapabilities, Fill, Order, OrderSide, SimulatedBroker
+from algroww.foundation.composition import Application, CompositionRoot
+from algroww.foundation.config.loader import MappingConfigLoader
+from algroww.foundation.core.clock import SimulatedClock
+from algroww.foundation.core.errors import ConfigurationError, ContractViolation
+from algroww.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
 _BACKTEST_CONFIG = {

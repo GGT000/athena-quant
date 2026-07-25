@@ -2,7 +2,7 @@
 
 Every exchange runs through a fake :class:`HttpClient` returning canned token JSON, so the
 code->token->cache flow is exercised with zero network. The browser-login step is out of scope
-by design (it is a human action); these tests cover everything Athena automates around it.
+by design (it is a human action); these tests cover everything Algroww automates around it.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from athena.execution.upstox_auth import (
+from algroww.execution.upstox_auth import (
     AppCredentials,
     CachedToken,
     FileTokenStore,
@@ -24,8 +24,8 @@ from athena.execution.upstox_auth import (
     next_token_expiry,
     read_app_credentials,
 )
-from athena.foundation.core.errors import ConfigurationError
-from athena.foundation.net.http import HttpRequest, HttpResponse
+from algroww.foundation.core.errors import ConfigurationError
+from algroww.foundation.net.http import HttpRequest, HttpResponse
 
 _IST = timezone(timedelta(hours=5, minutes=30))
 _CREDS = AppCredentials(

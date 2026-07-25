@@ -1,4 +1,4 @@
-# Project Athena — Platform Services Architecture
+# Project Algroww — Platform Services Architecture
 
 > **Document ID:** `docs/09_PLATFORM_SERVICES_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (cross-cutting foundation)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Core Infrastructure (composition root, clock, event bus, error taxonomy), Configuration, Logging, Monitoring, Database Layer
 
-This document specifies the **cross-cutting foundation** — the five subsystems every other layer depends on but which depend on nothing above them. It answers one question: **what primitives does Athena stand on, and how are they kept as shared mechanism rather than leaking policy into the basement?**
+This document specifies the **cross-cutting foundation** — the five subsystems every other layer depends on but which depend on nothing above them. It answers one question: **what primitives does Algroww stand on, and how are they kept as shared mechanism rather than leaking policy into the basement?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no algorithms. Where this document conflicts with a higher document, the higher document prevails until amended.
 
@@ -14,7 +14,7 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 ## 1. Why This Layer Exists (and Why It Is Only Mechanism)
 
-Docs 02–08 describe the subsystems that *do* Athena's work. Every one of them assumed a set of primitives already existed: something to wire dependencies together, an injectable clock, an event bus, typed errors, validated configuration, structured logging, operational health monitoring, and persistence behind contracts. This document defines those primitives.
+Docs 02–08 describe the subsystems that *do* Algroww's work. Every one of them assumed a set of primitives already existed: something to wire dependencies together, an injectable clock, an event bus, typed errors, validated configuration, structured logging, operational health monitoring, and persistence behind contracts. This document defines those primitives.
 
 The single governing principle for this layer, from `01_SYSTEM_ARCHITECTURE.md` §7: **the cross-cutting foundation provides primitives, never policy.** Configuration, Logging, System-Health Monitoring, Core Infrastructure, and the Database Layer are depended upon by everyone but contain **no research or trading decisions**. The reason is structural: foundation code is shared by all subsystems, so if policy (a risk rule, a strategy assumption, a cost model) leaked into the basement, unrelated subsystems would become coupled *through* the foundation — the worst kind of coupling because it is invisible from above. Keeping this layer to pure mechanism is what lets the subsystems above evolve independently.
 
@@ -69,7 +69,7 @@ These five are the concrete membership of the "cross-cutting foundation" named i
 Provide the foundational primitives on which the entire architecture is assembled: the composition root that wires everything together, the injectable clock, the event bus, shared identifiers/value types, and the typed error taxonomy.
 
 ### 4.2 The composition root (where the whole system is wired)
-The **composition root** is the single place where concrete implementations are constructed and injected into the ports that need them. It is the physical realization of dependency injection (doc 01 §8) and of mode-awareness (doc 01 §10): whether Athena runs a backtest, paper, or live session is decided *here*, by wiring the appropriate adapters (simulated vs. live data provider; simulated vs. real broker; simulated vs. wall clock; Backtesting Engine vs. Live Runtime driver), and **no subsystem above branches on mode**. This is the mechanism that makes research/production parity real rather than aspirational.
+The **composition root** is the single place where concrete implementations are constructed and injected into the ports that need them. It is the physical realization of dependency injection (doc 01 §8) and of mode-awareness (doc 01 §10): whether Algroww runs a backtest, paper, or live session is decided *here*, by wiring the appropriate adapters (simulated vs. live data provider; simulated vs. real broker; simulated vs. wall clock; Backtesting Engine vs. Live Runtime driver), and **no subsystem above branches on mode**. This is the mechanism that makes research/production parity real rather than aspirational.
 
 **Startup sequence (the order matters).** Because every guarantee above ultimately rests on this wiring, the composition root follows a fixed, validated sequence:
 
@@ -177,14 +177,14 @@ Consistent with the constitution's "fail safe," system-health monitoring can **s
 - Be a dependency of the core domain logic (the core must run without it; it observes from outside).
 
 ### 7.5 Operator interface surface (acknowledged, deferred)
-Athena is single-operator, so its human-facing surface is intentionally minimal — but it must exist, and it is named here so the first Phase 0 contributor does not invent one ad hoc. The operator interacts with Athena to: launch runs, register hypotheses and review proposals, inspect experiments/knowledge-base queries and Analytics reports (doc 11), **approve capital-affecting promotion gates and kill-switch resets** (docs 05/08), and receive alerts. The concrete form — CLI, notebook widgets, dashboards, and alert delivery channel(s) (e.g., email/Telegram/Slack) — is **deliberately deferred to build-phase tooling**; only two things are fixed by architecture: (a) alert *delivery* is an operational concern of this foundation layer (adjacent to Monitoring), and (b) the interface may **never** grant a capability that bypasses the guardrails — in particular, capital approvals remain explicit human actions (doc 08 §7.2) regardless of how they are surfaced.
+Algroww is single-operator, so its human-facing surface is intentionally minimal — but it must exist, and it is named here so the first Phase 0 contributor does not invent one ad hoc. The operator interacts with Algroww to: launch runs, register hypotheses and review proposals, inspect experiments/knowledge-base queries and Analytics reports (doc 11), **approve capital-affecting promotion gates and kill-switch resets** (docs 05/08), and receive alerts. The concrete form — CLI, notebook widgets, dashboards, and alert delivery channel(s) (e.g., email/Telegram/Slack) — is **deliberately deferred to build-phase tooling**; only two things are fixed by architecture: (a) alert *delivery* is an operational concern of this foundation layer (adjacent to Monitoring), and (b) the interface may **never** grant a capability that bypasses the guardrails — in particular, capital approvals remain explicit human actions (doc 08 §7.2) regardless of how they are surfaced.
 
 ---
 
 ## 8. Database Layer
 
 ### 8.1 Purpose
-Provide persistence behind storage contracts for the distinct stores Athena needs, so that storage technology is swappable and never leaks into the domain.
+Provide persistence behind storage contracts for the distinct stores Algroww needs, so that storage technology is swappable and never leaks into the domain.
 
 ### 8.2 The distinct stores (different access patterns, one discipline)
 The platform has several stores with genuinely different access patterns, each behind its own contract (docs 02/07):

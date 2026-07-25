@@ -12,28 +12,28 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.allocation import EqualAllocation
-from athena.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
-from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime
-from athena.domain.portfolio import (
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.allocation import EqualAllocation
+from algroww.domain.backtesting import BacktestingEngine, MultiStrategyBacktestingEngine
+from algroww.domain.live import LiveRuntime, MultiStrategyLiveRuntime
+from algroww.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
     WeightedConstructor,
 )
-from athena.domain.risk import RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy
-from athena.execution.broker import SimulatedBroker
-from athena.foundation.composition import Application, CompositionRoot
-from athena.foundation.config.loader import MappingConfigLoader
-from athena.foundation.config.models import BROKER_SECRET_REF, RunMode
-from athena.foundation.config.secrets import MappingSecretResolver
-from athena.foundation.core.clock import SimulatedClock, SystemClock
-from athena.foundation.core.errors import ConfigurationError
-from athena.foundation.core.events import InProcessEventBus
-from athena.foundation.core.identifiers import StrategyId, Symbol
-from athena.foundation.logging.core import LogLevel, RecordingSink, StructuredLogger
-from athena.foundation.monitoring.core import HealthMonitor
+from algroww.domain.risk import RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy
+from algroww.execution.broker import SimulatedBroker
+from algroww.foundation.composition import Application, CompositionRoot
+from algroww.foundation.config.loader import MappingConfigLoader
+from algroww.foundation.config.models import BROKER_SECRET_REF, RunMode
+from algroww.foundation.config.secrets import MappingSecretResolver
+from algroww.foundation.core.clock import SimulatedClock, SystemClock
+from algroww.foundation.core.errors import ConfigurationError
+from algroww.foundation.core.events import InProcessEventBus
+from algroww.foundation.core.identifiers import StrategyId, Symbol
+from algroww.foundation.logging.core import LogLevel, RecordingSink, StructuredLogger
+from algroww.foundation.monitoring.core import HealthMonitor
 
 _BACKTEST = {
     "run_mode": "backtest",

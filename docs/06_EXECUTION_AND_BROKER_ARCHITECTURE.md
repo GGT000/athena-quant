@@ -1,4 +1,4 @@
-# Project Athena — Execution & Broker Architecture
+# Project Algroww — Execution & Broker Architecture
 
 > **Document ID:** `docs/06_EXECUTION_AND_BROKER_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (execution & broker)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Execution Engine, order generation & lifecycle, execution modes, Broker Layer, broker-agnostic contract, Simulated/Paper/Live broker adapters, Upstox adapter, account/position reconciliation
 
-This document specifies the **execution and broker layer** — the stage that turns a risk-approved target portfolio into concrete orders and routes them to a broker. It answers one question: **how does Athena act on a decision safely, identically across backtest/paper/live, without any upstream subsystem knowing which broker exists?**
+This document specifies the **execution and broker layer** — the stage that turns a risk-approved target portfolio into concrete orders and routes them to a broker. It answers one question: **how does Algroww act on a decision safely, identically across backtest/paper/live, without any upstream subsystem knowing which broker exists?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no algorithms. Where this document conflicts with a higher document, the higher document prevails until amended.
 
@@ -14,7 +14,7 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 ## 1. Why This Layer Exists (and Why It Is Deliberately Small)
 
-Execution is the point where research becomes action. It is also, per the constitution, **the smallest and least architecturally central part of Athena**: the platform optimizes for research velocity, not execution latency, so this layer is engineered for **correctness, robustness, and broker-independence** — never for speed.
+Execution is the point where research becomes action. It is also, per the constitution, **the smallest and least architecturally central part of Algroww**: the platform optimizes for research velocity, not execution latency, so this layer is engineered for **correctness, robustness, and broker-independence** — never for speed.
 
 Its job is narrow and it is defined as much by what it must *not* do as by what it does. Everything upstream has already decided *what* to hold (Portfolio Engine) and confirmed it is *allowed* (Risk Engine). This layer only answers: **given an approved target, what orders realize it, and how are they safely routed and tracked?**
 
@@ -23,7 +23,7 @@ Two subsystems, cleanly separated (per `01_SYSTEM_ARCHITECTURE.md`):
 - **Execution Engine** — translates an approved target into orders and manages their lifecycle, in a mode-aware way (backtest → simulated broker; paper → paper broker; live → real broker). It is the bridge from intent-made-concrete to action.
 - **Broker Layer** — a broker-agnostic contract with interchangeable adapters. The Simulated Broker (doc 03) and future real brokers (Upstox first) all satisfy the same contract.
 
-The layer is small on purpose. A large, clever execution layer would be a liability: it would accumulate broker-specific logic, tempt strategy/sizing concerns to leak downward, and enlarge the blast radius of the one part of the system that can move real money. Athena keeps it thin, isolated, and heavily guarded.
+The layer is small on purpose. A large, clever execution layer would be a liability: it would accumulate broker-specific logic, tempt strategy/sizing concerns to leak downward, and enlarge the blast radius of the one part of the system that can move real money. Algroww keeps it thin, isolated, and heavily guarded.
 
 ---
 
@@ -69,7 +69,7 @@ Inherited, non-negotiable properties:
 | **Execution Engine** | Diff approved target vs. current positions into orders; manage order lifecycle; reconcile intended vs. actual. | Know strategy logic; compute features/signals/risk; re-validate or override risk; talk to a specific broker API directly. |
 | **Broker Layer (contract)** | Define the broker-agnostic contract: order place/modify/cancel, fills, account/position state, error semantics. | Make trading decisions; leak broker-specific detail upward. |
 | **Broker Adapter** | Implement the contract for one broker (Simulated, Paper, Upstox, future). | Be referenced by any subsystem except through the contract; assume it is the only broker. |
-| **Reconciliation** | Keep Athena's view of positions/cash consistent with the broker's reported truth. | Silently mask discrepancies; assume intended == actual. |
+| **Reconciliation** | Keep Algroww's view of positions/cash consistent with the broker's reported truth. | Silently mask discrepancies; assume intended == actual. |
 
 The **Execution Engine talks only to the Broker Layer contract**, never to a broker API. All broker-specific knowledge stops inside adapters — the mechanism that makes "multiple brokers" real.
 
@@ -106,10 +106,10 @@ The Execution Engine is *mode-aware* only in the sense that it is wired to a par
 ## 5. The Broker Layer
 
 ### 5.1 Purpose
-Provide one **broker-agnostic contract** for everything Athena needs from a broker — order routing, fills, and account/position state — with interchangeable adapters behind it. This is the port that keeps every upstream subsystem ignorant of which broker exists, satisfying the constitution's broker-independence requirement.
+Provide one **broker-agnostic contract** for everything Algroww needs from a broker — order routing, fills, and account/position state — with interchangeable adapters behind it. This is the port that keeps every upstream subsystem ignorant of which broker exists, satisfying the constitution's broker-independence requirement.
 
 ### 5.2 The contract
-The broker contract defines, in broker-neutral terms: submitting an order, modifying/cancelling an order, receiving order status and fills, and querying account and position state. It also defines a **neutral error taxonomy** so that upstream code sees Athena error types, never a specific broker's error codes. The contract expresses *what* Athena needs, never *how* a given broker provides it — so the contract is stable while adapters vary.
+The broker contract defines, in broker-neutral terms: submitting an order, modifying/cancelling an order, receiving order status and fills, and querying account and position state. It also defines a **neutral error taxonomy** so that upstream code sees Algroww error types, never a specific broker's error codes. The contract expresses *what* Algroww needs, never *how* a given broker provides it — so the contract is stable while adapters vary.
 
 ### 5.3 Adapters
 Every broker is an adapter satisfying the contract:
@@ -133,9 +133,9 @@ Per docs 01/03, all adapters must pass a **shared broker contract test suite**. 
 
 ## 6. Reconciliation: Intended vs. Actual
 
-A core robustness concern unique to execution: **Athena's belief about its positions can diverge from the broker's reported truth.** Orders partially fill, get rejected, or fill at different prices; live state can drift from intent. Reconciliation is the discipline of continuously aligning Athena's view with the broker's authoritative account/position state.
+A core robustness concern unique to execution: **Algroww's belief about its positions can diverge from the broker's reported truth.** Orders partially fill, get rejected, or fill at different prices; live state can drift from intent. Reconciliation is the discipline of continuously aligning Algroww's view with the broker's authoritative account/position state.
 
-- **The broker is the source of truth for actual holdings.** Athena reconciles its intended positions against what the broker reports and drives subsequent execution from *actual* state (Section 4.2).
+- **The broker is the source of truth for actual holdings.** Algroww reconciles its intended positions against what the broker reports and drives subsequent execution from *actual* state (Section 4.2).
 - **Discrepancies are surfaced, never masked.** A material mismatch between intended and actual is a loud event (logged, sent to Monitoring), not a silent overwrite.
 - **In backtest, reconciliation is trivially exact** (the Simulated Broker's reported state is authoritative and deterministic), so the same reconciliation path runs in all modes without special-casing.
 
@@ -150,7 +150,7 @@ Execution is the one place that can move real capital, so it follows the constit
 - **On broker/technical failure, halt action.** A failed order submission, lost connectivity, or ambiguous order state causes the Execution Engine to stop initiating new action and raise an alert — it never blindly retries into an uncontrolled state or assumes success.
 - **Ambiguity resolves toward safety.** If it is unclear whether an order filled, the engine treats the state as unknown and reconciles against the broker's truth before acting further — it never assumes a fill.
 - **The kill-switch halts execution immediately.** When the Risk Engine/Monitoring (docs 01/05) trip the kill-switch, the Execution Engine stops placing orders. Execution obeys the halt; it does not get a vote. **Reset is human-only and open positions are held by default** — the authoritative trip/reset semantics are defined in `05_PORTFOLIO_AND_RISK_ARCHITECTURE.md` §5.5; this layer defers to them rather than redefining them. Any de-risking of open positions during a halt still flows through the normal Risk-approved path, never an uncontrolled bypass.
-- **Errors are typed and translated at the adapter boundary.** Broker/transport failures become Athena's neutral error taxonomy; the Execution Engine reasons in neutral terms.
+- **Errors are typed and translated at the adapter boundary.** Broker/transport failures become Algroww's neutral error taxonomy; the Execution Engine reasons in neutral terms.
 - **Everything is observable and recorded.** Order events, fills, failures, discrepancies, and halts are logged with context (doc 01) and fed to Monitoring and the Experiment Manager.
 
 The contrast with research (docs 03/04) is deliberate: the backtester *halts on uncertainty* to avoid a wrong number; the live Execution path *halts action on uncertainty* to avoid an uncontrolled trade. Both refuse to proceed blindly.
@@ -235,7 +235,7 @@ With the execution and broker layer specified, the full pipeline defined across 
 - **Promotion to paper and live** reuses the identical path with different injected adapters/clock — the research/production parity promised by the constitution.
 - **The capital-affecting surface is small, isolated, fail-safe, and gated**, consistent with the platform's priorities.
 
-The subsystems above this pipeline are specified in the completed sibling documents: **`07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`** (the immutable experiment ledger and compounding knowledge base — how every run, including live episodes, becomes permanent and reproducible), **`08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`** (the Research Engine and gated scientific lifecycle), **`09_PLATFORM_SERVICES_ARCHITECTURE.md`** (the cross-cutting foundation — configuration, logging, monitoring, infrastructure, database), and **`10_AI_INTEGRATION_ARCHITECTURE.md`** (the bounded AI research-collaborator surface). Together with docs 02–06 they define Athena end to end.
+The subsystems above this pipeline are specified in the completed sibling documents: **`07_EXPERIMENT_AND_KNOWLEDGE_ARCHITECTURE.md`** (the immutable experiment ledger and compounding knowledge base — how every run, including live episodes, becomes permanent and reproducible), **`08_RESEARCH_LIFECYCLE_ARCHITECTURE.md`** (the Research Engine and gated scientific lifecycle), **`09_PLATFORM_SERVICES_ARCHITECTURE.md`** (the cross-cutting foundation — configuration, logging, monitoring, infrastructure, database), and **`10_AI_INTEGRATION_ARCHITECTURE.md`** (the bounded AI research-collaborator surface). Together with docs 02–06 they define Algroww end to end.
 
 ---
 

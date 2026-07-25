@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from athena.foundation.net.http import (
+from algroww.foundation.net.http import (
     DEFAULT_USER_AGENT,
     HttpClient,
     HttpError,

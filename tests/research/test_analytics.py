@@ -13,11 +13,11 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Fill, OrderSide
-from athena.execution.costs import CostBreakdown, Segment, TaxTreatment
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
-from athena.research.analytics import (
+from algroww.execution.broker import Fill, OrderSide
+from algroww.execution.costs import CostBreakdown, Segment, TaxTreatment
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import Symbol
+from algroww.research.analytics import (
     AnalyticsEngine,
     AnnualizedVolatility,
     CostDrag,

@@ -1,10 +1,10 @@
-# Project Athena
+# Project Algroww
 
-**Athena is an AI-assisted quantitative research operating system for the Indian financial markets.**
+**Algroww is an AI-assisted quantitative research operating system for the Indian financial markets.**
 
-It is **not** a trading bot. Athena is the machinery *around* trading — the system a single quantitative researcher uses to **discover, validate, compare, optimize, and (eventually) deploy** systematic strategies on NSE equities, ETFs, and indices, with futures and options planned for later phases. It optimizes for **research velocity and honesty**, not execution latency: every strategy is treated as a scientific hypothesis, every experiment is reproducible, and knowledge compounds permanently.
+It is **not** a trading bot. Algroww is the machinery *around* trading — the system a single quantitative researcher uses to **discover, validate, compare, optimize, and (eventually) deploy** systematic strategies on NSE equities, ETFs, and indices, with futures and options planned for later phases. It optimizes for **research velocity and honesty**, not execution latency: every strategy is treated as a scientific hypothesis, every experiment is reproducible, and knowledge compounds permanently.
 
-> **Start here → [`docs/00_PROJECT_SPEC.md`](docs/00_PROJECT_SPEC.md)** — the constitutional document that defines what Athena is, why it exists, and the principles that govern every design decision.
+> **Start here → [`docs/00_PROJECT_SPEC.md`](docs/00_PROJECT_SPEC.md)** — the constitutional document that defines what Algroww is, why it exists, and the principles that govern every design decision.
 
 ## Documentation
 
@@ -39,7 +39,7 @@ The architecture design phase is complete (docs `00`–`11`).
 | Path | Purpose |
 |------|---------|
 | `docs/` | Authoritative design documents (above) |
-| `src/` | Source code — `src/athena/` ring packages (`foundation`/`data`/`domain`/`execution`/`research`/`app`); module layout within each established in Phase 0 (see `01` §9) |
+| `src/` | Source code — `src/algroww/` ring packages (`foundation`/`data`/`domain`/`execution`/`research`/`app`); module layout within each established in Phase 0 (see `01` §9) |
 | `tests/` | Unit, contract, and integration tests |
 | `research/` | Exploratory research notes and references |
 | `notebooks/` | Interactive exploration (never the home of production logic) |
@@ -50,7 +50,7 @@ The architecture design phase is complete (docs `00`–`11`).
 
 ## Status
 
-**Architecture design phase complete** (docs `00`–`11`). **Phase 0 — Foundations & Contracts** has begun: the toolchain is bootstrapped (uv, Python 3.12, ruff, mypy strict, pytest — see [`docs/adr/`](docs/adr/README.md)) and the `src/athena/` ring packages import green. Next up: the `foundation` ring (composition root, injectable clock, error taxonomy) and the core contracts. See [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md).
+**Architecture design phase complete** (docs `00`–`11`). **Phase 0 — Foundations & Contracts** has begun: the toolchain is bootstrapped (uv, Python 3.12, ruff, mypy strict, pytest — see [`docs/adr/`](docs/adr/README.md)) and the `src/algroww/` ring packages import green. Next up: the `foundation` ring (composition root, injectable clock, error taxonomy) and the core contracts. See [`docs/99_ROADMAP.md`](docs/99_ROADMAP.md).
 
 ## Setup
 

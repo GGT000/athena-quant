@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from decimal import getcontext, localcontext
 
-from athena.foundation.composition import CompositionRoot
-from athena.foundation.config.loader import MappingConfigLoader
-from athena.foundation.core.numeric import DECIMAL_PRECISION, install_decimal_context
+from algroww.foundation.composition import CompositionRoot
+from algroww.foundation.config.loader import MappingConfigLoader
+from algroww.foundation.core.numeric import DECIMAL_PRECISION, install_decimal_context
 
 _BACKTEST = {
     "run_mode": "backtest",

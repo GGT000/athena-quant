@@ -15,10 +15,10 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.risk import RiskDecision, RiskVerdict
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId, RunId, Symbol
-from athena.research.experiment import (
+from algroww.domain.risk import RiskDecision, RiskVerdict
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId, RunId, Symbol
+from algroww.research.experiment import (
     CodeProvenance,
     DataProvenance,
     EnvironmentFingerprint,
@@ -31,7 +31,7 @@ from athena.research.experiment import (
     RunOutputs,
     RunRecord,
 )
-from athena.research.gates import (
+from algroww.research.gates import (
     Approval,
     ApprovalActor,
     ApprovalActorKind,
@@ -40,13 +40,13 @@ from athena.research.gates import (
     PromotionEvidence,
     PromotionGate,
 )
-from athena.research.knowledge import KnowledgeBase
-from athena.research.lifecycle import (
+from algroww.research.knowledge import KnowledgeBase
+from algroww.research.lifecycle import (
     LifecycleStage,
     ResearchEngine,
     TransitionKind,
 )
-from athena.research.multiple_testing import MultipleTestingVerdict, SearchBreadth
+from algroww.research.multiple_testing import MultipleTestingVerdict, SearchBreadth
 
 _HYP = HypothesisId("h1")
 _EPOCH = datetime(2024, 1, 1, tzinfo=UTC)

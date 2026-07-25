@@ -1,4 +1,4 @@
-# Project Athena — Analytics Architecture
+# Project Algroww — Analytics Architecture
 
 > **Document ID:** `docs/11_ANALYTICS_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (analytics & reporting)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Analytics — performance/risk/attribution metric computation, metric versioning, tax-aware & holding-duration-aware metrics, cross-experiment comparison, reporting
 
-This document specifies the **Analytics subsystem** — the layer that turns the raw substrate recorded by the Experiment Manager into performance, risk, and attribution *metrics*, and produces comparable reports across experiments and strategies. It answers one question: **how does Athena compute what a result *means* — its returns, risk, and attribution — without ever becoming a second source of truth or baking mutable judgment into the immutable record?**
+This document specifies the **Analytics subsystem** — the layer that turns the raw substrate recorded by the Experiment Manager into performance, risk, and attribution *metrics*, and produces comparable reports across experiments and strategies. It answers one question: **how does Algroww compute what a result *means* — its returns, risk, and attribution — without ever becoming a second source of truth or baking mutable judgment into the immutable record?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no specific metric formulae — those belong to the implementation phase that descends from this document. Where this document conflicts with a higher document, the higher document prevails until amended.
 

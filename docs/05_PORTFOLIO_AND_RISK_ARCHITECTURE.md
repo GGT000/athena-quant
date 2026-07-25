@@ -1,4 +1,4 @@
-# Project Athena — Portfolio & Risk Architecture
+# Project Algroww — Portfolio & Risk Architecture
 
 > **Document ID:** `docs/05_PORTFOLIO_AND_RISK_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (portfolio construction & risk)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Portfolio Engine, portfolio-construction/optimizer contracts, capital allocation across strategies, Risk Engine, risk-rule contracts, risk verdict, position sizing, kill-switch
 
-This document specifies the **portfolio construction and risk layer** — the stage that turns the relative intent of many strategies into a single, sized, constrained, risk-validated target portfolio ready for execution. It answers one question: **how does Athena decide how much to actually hold, and how does it guarantee that no target reaches the market without passing an independent risk gate?**
+This document specifies the **portfolio construction and risk layer** — the stage that turns the relative intent of many strategies into a single, sized, constrained, risk-validated target portfolio ready for execution. It answers one question: **how does Algroww decide how much to actually hold, and how does it guarantee that no target reaches the market without passing an independent risk gate?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no algorithms. Where this document conflicts with a higher document, the higher document prevails until amended.
 
@@ -80,7 +80,7 @@ Turn the relative, capital-agnostic intent of one or many strategies into a **pr
 ### 4.2 Two composable decisions
 Portfolio construction naturally decomposes into two pluggable decisions, kept distinct so each can be researched independently:
 
-- **Capital allocation across strategies.** Given many strategies, how is total capital divided among them? This is a first-class, pluggable policy (equal allocation, volatility-parity across strategies, performance-weighted, fixed-weight, etc.). Because Athena is explicitly multi-strategy, *how much each strategy gets* is itself a hypothesis to test — so it is a contract, not a constant.
+- **Capital allocation across strategies.** Given many strategies, how is total capital divided among them? This is a first-class, pluggable policy (equal allocation, volatility-parity across strategies, performance-weighted, fixed-weight, etc.). Because Algroww is explicitly multi-strategy, *how much each strategy gets* is itself a hypothesis to test — so it is a contract, not a constant.
 - **Within-allocation construction.** Given a strategy's intent and its slice of capital, how are absolute positions formed? Signals become positions per a construction method (e.g., equal-weight the selected names, weight proportional to score); relative target weights are scaled to the allocated capital. This too is pluggable ("multiple portfolio construction methods").
 
 Combining across strategies, the Portfolio Engine also **nets overlapping positions** (two strategies both wanting the same instrument) into a single coherent target, so the proposed portfolio is internally consistent.

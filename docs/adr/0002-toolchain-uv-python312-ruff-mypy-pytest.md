@@ -17,7 +17,7 @@ We will standardize the Phase 0 toolchain as:
 - **Python: 3.12** (`requires-python = ">=3.12"`), pinned as the modern floor so current typing features are available.
 - **Lint + format: `ruff`** (line length 100; rule sets `E,F,I,UP,B,SIM`).
 - **Type checking: `mypy` in `strict` mode** over `src` and `tests` — the enforcement of the constitution's "strong typing at the seams."
-- **Tests: `pytest`** with `src`-layout (`pythonpath = ["src"]`, package under `src/athena/`).
+- **Tests: `pytest`** with `src`-layout (`pythonpath = ["src"]`, package under `src/algroww/`).
 
 Dev tools live in a `[dependency-groups] dev` group. The `.venv` is git-ignored; `uv.lock` is committed for reproducibility.
 

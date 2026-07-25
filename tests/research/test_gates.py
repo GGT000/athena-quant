@@ -14,10 +14,10 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.risk import RiskDecision, RiskVerdict
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId
-from athena.research.gates import (
+from algroww.domain.risk import RiskDecision, RiskVerdict
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId
+from algroww.research.gates import (
     Approval,
     ApprovalActor,
     ApprovalActorKind,
@@ -26,7 +26,7 @@ from athena.research.gates import (
     PromotionEvidence,
     PromotionGate,
 )
-from athena.research.multiple_testing import MultipleTestingVerdict, SearchBreadth
+from algroww.research.multiple_testing import MultipleTestingVerdict, SearchBreadth
 
 _NOW = datetime(2024, 6, 1, 10, 0, tzinfo=UTC)
 

@@ -13,8 +13,8 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.portfolio import TargetPortfolio
-from athena.domain.risk import (
+from algroww.domain.portfolio import TargetPortfolio
+from algroww.domain.risk import (
     KillSwitch,
     MaxPositionValueRule,
     MaxWeightRule,
@@ -23,8 +23,8 @@ from athena.domain.risk import (
     RiskState,
     RuleResult,
 )
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import Symbol
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

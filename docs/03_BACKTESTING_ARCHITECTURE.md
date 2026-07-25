@@ -1,4 +1,4 @@
-# Project Athena — Backtesting & Simulation Architecture
+# Project Algroww — Backtesting & Simulation Architecture
 
 > **Document ID:** `docs/03_BACKTESTING_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (backtesting & simulation)
@@ -6,15 +6,15 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Backtesting Engine, Simulation Clock, Simulated Broker, Cost/Slippage/Fill Models, Backtest Event Loop, Result Capture
 
-This document specifies the **backtesting and simulation layer** of Athena — the engine at the heart of the research platform. It answers one question: **how does Athena replay history through a strategy such that the result is deterministic, free of lookahead, economically realistic for Indian markets, and reproducible byte-for-byte?**
+This document specifies the **backtesting and simulation layer** of Algroww — the engine at the heart of the research platform. It answers one question: **how does Algroww replay history through a strategy such that the result is deterministic, free of lookahead, economically realistic for Indian markets, and reproducible byte-for-byte?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no algorithms — those belong to the implementation phase that descends from this document. Where this document conflicts with a higher document, the higher document prevails until amended.
 
 ---
 
-## 1. Why the Backtesting Engine Is the Heart of Athena
+## 1. Why the Backtesting Engine Is the Heart of Algroww
 
-The constitution states that Athena optimizes for **research velocity, not execution latency**, and that a trading strategy is a **scientific hypothesis**. The backtesting engine is the instrument that tests those hypotheses. It is where an idea first meets historical reality, and it is the single most consequential piece of infrastructure in the platform — because **almost every decision the researcher makes will be based on a backtest result.**
+The constitution states that Algroww optimizes for **research velocity, not execution latency**, and that a trading strategy is a **scientific hypothesis**. The backtesting engine is the instrument that tests those hypotheses. It is where an idea first meets historical reality, and it is the single most consequential piece of infrastructure in the platform — because **almost every decision the researcher makes will be based on a backtest result.**
 
 This creates an asymmetry that shapes the entire design: a backtesting bug does not announce itself. It does not crash or throw. It produces a *plausible, attractive, wrong* equity curve that the researcher then trusts, funds, and deploys. The cost of a silent backtest defect is therefore measured in real capital and wasted months, not in a stack trace. Consequently, the backtesting engine is engineered around a single obsession: **making it impossible to accidentally produce a dishonest result.**
 
@@ -71,7 +71,7 @@ The **Backtesting Engine is the only component that sequences the run.** The cor
 
 ## 4. The No-Lookahead Model
 
-Lookahead — letting a strategy use information from the future — is the single most common and most destructive class of backtesting bug. Athena designs it out structurally rather than relying on reviewer vigilance.
+Lookahead — letting a strategy use information from the future — is the single most common and most destructive class of backtesting bug. Algroww designs it out structurally rather than relying on reviewer vigilance.
 
 ### 4.1 The clock is the source of truth for "now"
 The Simulation Clock holds the current simulated instant, `K`. It is **injected** into the pipeline (per the dependency-injection principle), so no component reads wall-clock time. Every data access the strategy triggers flows through the Data Engine with **as-of knowledge time = K**. By construction (doc 02's bitemporal serving path), the Data Engine can only return facts that were knowable by `K`. The strategy therefore *cannot express* a query that sees the future — the seam simply does not permit it.
@@ -187,7 +187,7 @@ The models (pluggable, so methodologies can evolve and be compared) account for:
 
 Every realism model is **configurable and versioned**, and the specific configuration is captured in the backtest record (Section 10). This makes it possible to answer "was this edge robust to realistic costs, or an artifact of frictionless assumptions?" — one of the most important honesty questions in quant research.
 
-Explicit non-goal: microstructure-level or latency-sensitive fill modeling. Athena targets research on daily (and later intraday) strategies where these frictions matter at the level modeled above, consistent with the platform's research-velocity-over-latency philosophy.
+Explicit non-goal: microstructure-level or latency-sensitive fill modeling. Algroww targets research on daily (and later intraday) strategies where these frictions matter at the level modeled above, consistent with the platform's research-velocity-over-latency philosophy.
 
 ---
 

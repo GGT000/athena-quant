@@ -15,16 +15,16 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.allocation import EqualAllocation
-from athena.domain.backtesting import MultiStrategyBacktestingEngine
-from athena.domain.portfolio import MultiStrategyPortfolioEngine, WeightedConstructor
-from athena.domain.risk import GrossExposureRule, RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
-from athena.execution.broker import SimulatedBroker
-from athena.foundation.core.clock import SimulatedClock
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import StrategyId, Symbol
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.allocation import EqualAllocation
+from algroww.domain.backtesting import MultiStrategyBacktestingEngine
+from algroww.domain.portfolio import MultiStrategyPortfolioEngine, WeightedConstructor
+from algroww.domain.risk import GrossExposureRule, RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
+from algroww.execution.broker import SimulatedBroker
+from algroww.foundation.core.clock import SimulatedClock
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import StrategyId, Symbol
 
 _A = Symbol("AAA")
 _B = Symbol("BBB")

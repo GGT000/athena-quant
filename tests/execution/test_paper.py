@@ -14,12 +14,12 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.execution.broker import Order, OrderSide, SimulatedBroker
-from athena.execution.costs import FixedBpsSlippage, StatutoryCostModel
-from athena.execution.paper import PaperBroker
-from athena.execution.primitives import Segment
-from athena.foundation.core.identifiers import Symbol
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.execution.broker import Order, OrderSide, SimulatedBroker
+from algroww.execution.costs import FixedBpsSlippage, StatutoryCostModel
+from algroww.execution.paper import PaperBroker
+from algroww.execution.primitives import Segment
+from algroww.foundation.core.identifiers import Symbol
 
 _SYM = Symbol("INFY")
 

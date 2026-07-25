@@ -8,8 +8,8 @@ import dataclasses
 
 import pytest
 
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import (
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import (
     ExperimentId,
     RunId,
     StrategyId,

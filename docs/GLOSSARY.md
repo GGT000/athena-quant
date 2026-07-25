@@ -1,4 +1,4 @@
-# Project Athena — Glossary
+# Project Algroww — Glossary
 
 > **Document ID:** `docs/GLOSSARY.md`
 > **Status:** Reference (living document)
@@ -11,7 +11,7 @@ These terms carry precise, sometimes non-obvious meanings across the architectur
 ## Core time & data concepts
 
 - **`K` (as-of knowledge time).** The simulated or real instant that bounds a point-in-time query: "what was knowable at time `K`?" The backtester binds `K` to its simulated clock; live mode binds it to the wall clock. Nothing dated after `K` may influence a decision made at `K`. (doc 02 §4, doc 03 §4)
-- **Event time vs. knowledge time.** *Event time* is the instant a datum describes (e.g., the trading day of a bar). *Knowledge time* is the instant Athena could first have known it (e.g., when a correction or corporate action became available). Conflating them is the root cause of lookahead. (doc 02 §4.1)
+- **Event time vs. knowledge time.** *Event time* is the instant a datum describes (e.g., the trading day of a bar). *Knowledge time* is the instant Algroww could first have known it (e.g., when a correction or corporate action became available). Conflating them is the root cause of lookahead. (doc 02 §4.1)
 - **Bitemporal.** A record keyed by *both* event time and knowledge time, so a query can reconstruct exactly what was known as-of any past instant — even after later corrections. (doc 02 §4.2)
 - **Point-in-time.** The property that a query returns only information knowable as-of its `K` bound; the platform's primary anti-lookahead guarantee. (doc 02)
 - **Four-store model.** The market-data store's four separately-persisted artifacts: **Raw OHLCV** (immutable source of record), **Corporate Actions** (independently ingested), **Adjustment Factors** (derived), and **Adjusted OHLCV** (derived, regenerable). (doc 02 §5.6)

@@ -1,4 +1,4 @@
-# Project Athena — Strategy & Feature Architecture
+# Project Algroww — Strategy & Feature Architecture
 
 > **Document ID:** `docs/04_STRATEGY_AND_FEATURE_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (feature & strategy layer)
@@ -130,13 +130,13 @@ A strategy is a pluggable unit that, given the features it declares it needs and
 - **Assume it is the only strategy** — plurality is the default.
 
 ### 5.5 Why strategies are thin and downstream-ignorant
-A strategy that placed its own orders or sized against total capital would be untestable in isolation, impossible to combine with other strategies, and would silently entangle "what to do" with "how much" and "how to act." By constraining a strategy to pure intent, Athena makes it: unit-testable with fake features, composable in multi-strategy portfolios, and portable across execution modes without change. This is the single most important discipline of the layer.
+A strategy that placed its own orders or sized against total capital would be untestable in isolation, impossible to combine with other strategies, and would silently entangle "what to do" with "how much" and "how to act." By constraining a strategy to pure intent, Algroww makes it: unit-testable with fake features, composable in multi-strategy portfolios, and portable across execution modes without change. This is the single most important discipline of the layer.
 
 ---
 
 ## 6. Signal vs. Target Semantics
 
-A strategy's "intent" must have precise, contract-defined meaning so the Portfolio Engine can consume it unambiguously. Athena distinguishes two expression styles, both supported behind the strategy contract:
+A strategy's "intent" must have precise, contract-defined meaning so the Portfolio Engine can consume it unambiguously. Algroww distinguishes two expression styles, both supported behind the strategy contract:
 
 - **Signals (relative conviction).** The strategy emits a per-instrument conviction/score (e.g., a ranking, a factor exposure, a directional score). Signals express *relative* preference and do **not** specify position sizes. The Portfolio Engine converts signals into positions according to its construction method (equal-weight the top decile, weight proportional to score, etc.).
 - **Target positions (relative weights).** The strategy emits desired *relative* weights for its own sleeve (e.g., 60% A, 40% B). This is a stronger statement than a signal but still **relative** — it is the strategy's internal allocation, not a claim on total portfolio capital.

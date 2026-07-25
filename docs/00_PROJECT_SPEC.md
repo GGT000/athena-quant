@@ -1,4 +1,4 @@
-# Project Athena — Master Software Requirements Specification (SRS)
+# Project Algroww — Master Software Requirements Specification (SRS)
 
 > **Document ID:** `docs/00_PROJECT_SPEC.md`
 > **Status:** Constitutional / Authoritative
@@ -6,27 +6,27 @@
 > **Supersedes:** All prior informal scope notes
 > **Referenced by:** Every subsequent design document, implementation task, and AI coding session
 
-This is the constitutional document for Project Athena. It defines **what Athena is**, **why it exists**, and **the architectural philosophy that governs every future decision**. Where a later design document conflicts with this specification, this specification wins until it is formally amended. Implementation-level detail (schemas, class hierarchies, API signatures, deployment topology) deliberately lives in later phase documents; this document constrains those decisions rather than making them.
+This is the constitutional document for Project Algroww. It defines **what Algroww is**, **why it exists**, and **the architectural philosophy that governs every future decision**. Where a later design document conflicts with this specification, this specification wins until it is formally amended. Implementation-level detail (schemas, class hierarchies, API signatures, deployment topology) deliberately lives in later phase documents; this document constrains those decisions rather than making them.
 
 ---
 
 ## 1. Executive Summary
 
-Project Athena is an **AI-assisted quantitative research operating system** for the Indian financial markets. It is built for a single quantitative researcher who needs to discover, validate, compare, optimize, and eventually deploy systematic trading strategies — and to do so repeatedly, rigorously, and reproducibly over a horizon measured in years.
+Project Algroww is an **AI-assisted quantitative research operating system** for the Indian financial markets. It is built for a single quantitative researcher who needs to discover, validate, compare, optimize, and eventually deploy systematic trading strategies — and to do so repeatedly, rigorously, and reproducibly over a horizon measured in years.
 
-Athena is explicitly **not** a trading bot. A trading bot takes a fixed, pre-decided strategy and executes it. Athena is the machinery that exists *before* and *around* that act of execution: the system that generates hypotheses, engineers features, runs historical and walk-forward validation, manages experiments, preserves knowledge, optimizes portfolios, and — only as the final and smallest step — routes orders to a broker. Execution is a leaf node in Athena's architecture, not its root.
+Algroww is explicitly **not** a trading bot. A trading bot takes a fixed, pre-decided strategy and executes it. Algroww is the machinery that exists *before* and *around* that act of execution: the system that generates hypotheses, engineers features, runs historical and walk-forward validation, manages experiments, preserves knowledge, optimizes portfolios, and — only as the final and smallest step — routes orders to a broker. Execution is a leaf node in Algroww's architecture, not its root.
 
 The central design bet of this project is that **research velocity, not execution latency, is the binding constraint** on a single researcher's long-term success. The edge that a small operator can realistically capture in Indian markets comes from finding and validating inefficiencies faster and more honestly than competitors, not from shaving microseconds off order placement. Every architectural decision in this document flows from that bet.
 
 The system is designed to be **broker-independent, data-provider-independent, and strategy-independent** from day one. Initial execution will target Upstox and the initial market focus is NSE/BSE cash equities, ETFs, and index instruments, with futures and options as planned later phases. But no component may assume that there is exactly one broker, one data source, or one strategy. The architecture must absorb new markets, new instruments, new data vendors, and new research techniques without a ground-up rewrite.
 
-Architecturally, Athena aspires to resemble the internal research platforms of quantitative firms — clean separation between research and execution, an experiment ledger, a reproducible backtesting core, an interface-driven plugin model — while remaining buildable and maintainable by one engineer. This document establishes the principles that make that dual goal (institutional rigor, single-developer scale) achievable.
+Architecturally, Algroww aspires to resemble the internal research platforms of quantitative firms — clean separation between research and execution, an experiment ledger, a reproducible backtesting core, an interface-driven plugin model — while remaining buildable and maintainable by one engineer. This document establishes the principles that make that dual goal (institutional rigor, single-developer scale) achievable.
 
 ---
 
 ## 2. Vision
 
-The long-term vision is a system where **a single researcher operates with the leverage of a small quant team**. The researcher should spend their scarce cognitive time on the activities that genuinely require human judgment — forming economic intuitions, deciding which hypotheses are worth testing, interpreting why a strategy decays — while Athena automates everything mechanical, error-prone, or repetitive around those activities.
+The long-term vision is a system where **a single researcher operates with the leverage of a small quant team**. The researcher should spend their scarce cognitive time on the activities that genuinely require human judgment — forming economic intuitions, deciding which hypotheses are worth testing, interpreting why a strategy decays — while Algroww automates everything mechanical, error-prone, or repetitive around those activities.
 
 Concretely, the vision is a platform where:
 
@@ -36,17 +36,17 @@ Concretely, the vision is a platform where:
 - New markets, instruments, brokers, and data vendors are added by writing an adapter against a stable interface, not by editing the core.
 - AI assistants are first-class collaborators that can safely read the research ledger, propose hypotheses, scaffold strategies, and explain results — bounded by interfaces and guardrails rather than given unconstrained access.
 
-The vision is deliberately multi-year. Athena is not a weekend project that produces one profitable script; it is an instrument that compounds in value as the body of preserved research grows.
+The vision is deliberately multi-year. Algroww is not a weekend project that produces one profitable script; it is an instrument that compounds in value as the body of preserved research grows.
 
 ---
 
 ## 3. Mission
 
-Athena's mission is to **maximize the number of high-quality, honestly-validated research iterations a single quantitative researcher can complete per unit of time**, and to ensure that the knowledge produced by those iterations is permanent and compounding.
+Algroww's mission is to **maximize the number of high-quality, honestly-validated research iterations a single quantitative researcher can complete per unit of time**, and to ensure that the knowledge produced by those iterations is permanent and compounding.
 
 This mission has three operational commitments:
 
-1. **Reduce the cost of asking a question.** The friction between "I have an idea" and "I have a statistically defensible answer" must be driven as low as possible without sacrificing rigor. Low friction with low rigor is worthless — it produces confident nonsense. High rigor with high friction is also a failure — it produces too few iterations. Athena must deliver both.
+1. **Reduce the cost of asking a question.** The friction between "I have an idea" and "I have a statistically defensible answer" must be driven as low as possible without sacrificing rigor. Low friction with low rigor is worthless — it produces confident nonsense. High rigor with high friction is also a failure — it produces too few iterations. Algroww must deliver both.
 2. **Refuse to let the researcher fool themselves.** Quantitative research is dominated by failure modes that produce attractive-but-false results: lookahead bias, overfitting, survivorship bias, multiple-testing inflation, and data snooping. The platform's job is to make the correct, honest path the *default* path and to make the dishonest shortcuts difficult.
 3. **Make knowledge cumulative.** Every backtest, every parameter sweep, every observation, every failure, and every deployed strategy must be captured as a durable, retrievable artifact. The researcher's understanding of the market must monotonically increase over the life of the project.
 
@@ -54,7 +54,7 @@ This mission has three operational commitments:
 
 ## 4. Problem Statement
 
-A single quantitative researcher working on Indian markets faces a structural disadvantage and a set of recurring, self-inflicted failure modes. Athena exists to neutralize both.
+A single quantitative researcher working on Indian markets faces a structural disadvantage and a set of recurring, self-inflicted failure modes. Algroww exists to neutralize both.
 
 **The structural problem.** Institutional quant teams have dedicated infrastructure: clean data pipelines, reproducible backtesting engines, experiment-tracking systems, risk frameworks, and execution layers maintained by separate teams. A solo researcher has none of this for free. Without a platform, they spend the overwhelming majority of their time on plumbing — fetching data, cleaning corporate actions, wiring up a broker API, writing one-off backtest loops — and almost none on actual research. The plumbing is also written ad hoc, so it is inconsistent, untested, and silently buggy. The researcher's effective output collapses.
 
@@ -69,13 +69,13 @@ A single quantitative researcher working on Indian markets faces a structural di
 
 **The Indian-market-specific problem.** Indian markets add their own friction: corporate-action-heavy equities (splits, bonuses, dividends), index reconstitution, circuit limits, lot-size and tick-size rules for derivatives, segment-specific trading calendars and holidays, and a broker/data-vendor landscape that is fragmented and changes over time. A platform that hardcodes any of these assumptions will rot quickly.
 
-Athena's purpose is to convert this hostile, plumbing-heavy, self-deceiving, region-specific environment into a disciplined research pipeline where the honest path is the default and the infrastructure is written once, tested, and reused.
+Algroww's purpose is to convert this hostile, plumbing-heavy, self-deceiving, region-specific environment into a disciplined research pipeline where the honest path is the default and the infrastructure is written once, tested, and reused.
 
 ---
 
 ## 5. Project Objectives
 
-The following are the concrete objectives Athena must satisfy over its lifetime. They are intentionally broad because the platform is intended to last for years; specific phase deliverables live in the roadmap and later design documents.
+The following are the concrete objectives Algroww must satisfy over its lifetime. They are intentionally broad because the platform is intended to last for years; specific phase deliverables live in the roadmap and later design documents.
 
 1. **Provide a reproducible research core.** Any backtest or experiment must be re-runnable from its recorded inputs and configuration to produce bit-for-bit (or statistically identical) results. Reproducibility is a hard requirement, not a feature.
 2. **Treat strategies as hypotheses.** The platform must structure the entire workflow around the scientific research lifecycle (Section: Research Philosophy), with explicit, gated transitions between stages.
@@ -94,23 +94,23 @@ The following are the concrete objectives Athena must satisfy over its lifetime.
 
 ## 6. Non-Objectives
 
-Explicitly stating what Athena is **not** is as important as stating what it is. The following are out of scope, and the architecture should not be distorted to accommodate them.
+Explicitly stating what Algroww is **not** is as important as stating what it is. The following are out of scope, and the architecture should not be distorted to accommodate them.
 
-- **Not a high-frequency / low-latency trading system.** Athena does not compete on execution speed. It will not co-locate, will not optimize for microsecond order paths, and will not sacrifice research-layer clarity for latency. Execution must be *correct* and *robust*, not *fast*.
-- **Not a retail "algo trading" product.** Athena is not a packaged consumer app with a one-click strategy marketplace. It is an internal research instrument for its owner.
-- **Not a charting / technical-indicator toolbox.** Indicators are inputs to research, not the product. Athena is not a TradingView clone and will not center its design on chart interaction.
-- **Not a black-box signal service.** Athena does not sell or consume opaque buy/sell signals. Every signal must be traceable to a reproducible hypothesis and its validation history.
+- **Not a high-frequency / low-latency trading system.** Algroww does not compete on execution speed. It will not co-locate, will not optimize for microsecond order paths, and will not sacrifice research-layer clarity for latency. Execution must be *correct* and *robust*, not *fast*.
+- **Not a retail "algo trading" product.** Algroww is not a packaged consumer app with a one-click strategy marketplace. It is an internal research instrument for its owner.
+- **Not a charting / technical-indicator toolbox.** Indicators are inputs to research, not the product. Algroww is not a TradingView clone and will not center its design on chart interaction.
+- **Not a black-box signal service.** Algroww does not sell or consume opaque buy/sell signals. Every signal must be traceable to a reproducible hypothesis and its validation history.
 - **Not a multi-tenant SaaS platform.** It is single-operator by design. Multi-user access control, billing, and tenant isolation are non-goals.
 - **Not a fully autonomous trading agent.** AI participates in research and assists execution under guardrails; it does not have unsupervised authority to deploy capital. Human gating is mandatory at capital-affecting transitions.
-- **Not a guarantee of profit.** Athena is a tool for *honest discovery*. It improves the probability and quality of finding edges; it does not promise that edges exist or persist.
+- **Not a guarantee of profit.** Algroww is a tool for *honest discovery*. It improves the probability and quality of finding edges; it does not promise that edges exist or persist.
 
 ---
 
 ## 7. Project Philosophy
 
-Athena's philosophy rests on a single reframing: **a trading strategy is a scientific hypothesis about market behavior, and the platform is a laboratory, not a factory.**
+Algroww's philosophy rests on a single reframing: **a trading strategy is a scientific hypothesis about market behavior, and the platform is a laboratory, not a factory.**
 
-A factory takes a known, validated process and runs it at scale to produce output. A laboratory takes uncertain ideas and subjects them to controlled experiments to learn which are true. Most retail trading software is built like a factory — it assumes you already know your edge and just need to run it. Athena is built like a laboratory, because the hard and valuable part is *finding* the edge, and most ideas tested will fail. The architecture must therefore make failure cheap, fast, honest, and *recorded*, because the failures are themselves valuable data.
+A factory takes a known, validated process and runs it at scale to produce output. A laboratory takes uncertain ideas and subjects them to controlled experiments to learn which are true. Most retail trading software is built like a factory — it assumes you already know your edge and just need to run it. Algroww is built like a laboratory, because the hard and valuable part is *finding* the edge, and most ideas tested will fail. The architecture must therefore make failure cheap, fast, honest, and *recorded*, because the failures are themselves valuable data.
 
 This leads to several philosophical commitments that pervade the design:
 
@@ -140,7 +140,7 @@ These principles govern *how the system is structured*. Each is stated with its 
 
 **Extensibility.** Adding a new strategy, market, instrument type, indicator, or model should require *adding* code (a new implementation of a contract), not *modifying* core code. *Why:* The platform must absorb years of unforeseen additions. A design where growth means editing the center is a design that will require a rewrite.
 
-**Maintainability.** Code, configuration, and documentation must remain comprehensible to a single developer (and to AI assistants) months or years after they were written. *Why:* The maintainer of Athena in year three is the author of Athena in year one, with no memory of the details. The system must be legible to that future stranger.
+**Maintainability.** Code, configuration, and documentation must remain comprehensible to a single developer (and to AI assistants) months or years after they were written. *Why:* The maintainer of Algroww in year three is the author of Algroww in year one, with no memory of the details. The system must be legible to that future stranger.
 
 **Reproducibility.** Any recorded result must be re-derivable from its recorded inputs. *Why:* See the philosophy section — a non-reproducible result is not a result. This also underpins trust in AI-generated analysis, which must be checkable.
 
@@ -168,7 +168,7 @@ Where Section 8 governs structure, these principles govern *day-to-day engineeri
 
 ## 10. High-Level System Overview
 
-At the highest level, Athena is organized as a set of horizontal layers with strictly inward-pointing dependencies, connected by stable interfaces. The conceptual layering (implementation detail belongs to `01_SYSTEM_ARCHITECTURE.md` and later documents):
+At the highest level, Algroww is organized as a set of horizontal layers with strictly inward-pointing dependencies, connected by stable interfaces. The conceptual layering (implementation detail belongs to `01_SYSTEM_ARCHITECTURE.md` and later documents):
 
 ```
                          ┌─────────────────────────────────────────┐
@@ -210,7 +210,7 @@ Key properties of this overview:
 
 Each component below is defined by *responsibility and contract*, not implementation. Concrete designs are deferred to later documents.
 
-> **This is a *conceptual* grouping, not the exhaustive subsystem catalog.** It names the components most salient to understanding *what Athena is*, and it deliberately folds some foundation concerns together and omits others (e.g., Logging, Core Infrastructure, the Database Layer, and the separation of the Live Runtime from the Backtesting Engine) to keep the constitution readable. The **authoritative, complete subsystem catalog with exact boundaries is `01_SYSTEM_ARCHITECTURE.md` §3–§4**; where the two differ in completeness, doc 01 governs.
+> **This is a *conceptual* grouping, not the exhaustive subsystem catalog.** It names the components most salient to understanding *what Algroww is*, and it deliberately folds some foundation concerns together and omits others (e.g., Logging, Core Infrastructure, the Database Layer, and the separation of the Live Runtime from the Backtesting Engine) to keep the constitution readable. The **authoritative, complete subsystem catalog with exact boundaries is `01_SYSTEM_ARCHITECTURE.md` §3–§4**; where the two differ in completeness, doc 01 governs.
 
 1. **Data Provider Abstraction.** Defines provider-agnostic contracts for historical and live market data, fundamentals, instrument metadata, and corporate actions. Guarantees point-in-time access semantics. Reconciles multiple vendors behind one interface and isolates Indian-market specifics (segments, trading calendars, index membership).
 
@@ -371,7 +371,7 @@ The litmus test for the versioning strategy: *given a result from a year ago, ca
 
 ## 20. Security Philosophy
 
-Even as a single-operator system, Athena handles broker credentials and can move real capital, so security is a first-class concern proportioned to those stakes.
+Even as a single-operator system, Algroww handles broker credentials and can move real capital, so security is a first-class concern proportioned to those stakes.
 
 - **Credentials are never in code or history.** Broker and vendor secrets are supplied through secure, external mechanisms and never committed. The repository must remain safe to share.
 - **Least privilege.** Components — and AI assistants — receive only the access they need. The research layer does not get execution authority by default; AI does not get unsupervised capital authority at all.
@@ -385,11 +385,11 @@ Even as a single-operator system, Athena handles broker credentials and can move
 
 ## 21. Performance Philosophy
 
-Athena's performance philosophy follows directly from its central bet: **optimize for research velocity, not execution latency.**
+Algroww's performance philosophy follows directly from its central bet: **optimize for research velocity, not execution latency.**
 
 - **The metric that matters is research throughput.** The performance question is "how many honest research iterations can the researcher complete per unit time?" — not "how fast can we place an order?" Backtest and validation turnaround is the latency that actually constrains progress.
 - **Optimize the research core where it constrains iteration.** Backtesting and feature computation over large historical universes can become the bottleneck on iteration speed; these are the legitimate targets for performance work — but never at the cost of correctness or point-in-time discipline.
-- **Execution latency is explicitly a non-goal.** The platform does not pursue microsecond execution. Execution must be correct, robust, and observable; "fast enough to act on a research conclusion" is the bar, and that bar is low for the strategies Athena targets.
+- **Execution latency is explicitly a non-goal.** The platform does not pursue microsecond execution. Execution must be correct, robust, and observable; "fast enough to act on a research conclusion" is the bar, and that bar is low for the strategies Algroww targets.
 - **Correctness gates optimization.** No performance optimization may compromise reproducibility, determinism, or lookahead-freedom. A faster backtest that can leak the future is worthless.
 - **Measure before optimizing.** Performance work is driven by evidence that a specific stage bottlenecks research throughput, not by speculation. Premature optimization that complicates the core is rejected.
 - **Scale to the universe, not to the millisecond.** Where scaling matters, it is about handling broad instrument universes and long histories efficiently, enabling more and bigger experiments — the dimension that compounds research output.
@@ -398,7 +398,7 @@ Athena's performance philosophy follows directly from its central bet: **optimiz
 
 ## 22. Extensibility Philosophy
 
-Athena must absorb years of unforeseen additions — new markets, instruments, brokers, vendors, indicators, models, optimizers, and risk rules — without structural rewrites. Extensibility is therefore an architectural mandate, not a feature.
+Algroww must absorb years of unforeseen additions — new markets, instruments, brokers, vendors, indicators, models, optimizers, and risk rules — without structural rewrites. Extensibility is therefore an architectural mandate, not a feature.
 
 - **Extension by implementation, not modification.** New capabilities are added as new implementations of existing contracts. The core is closed to modification and open to extension. If adding a strategy or a broker requires editing the core, the design has failed.
 - **Stable contracts are the extension points.** Every axis of anticipated growth (broker, data provider, strategy, instrument type, indicator, optimizer, risk module, storage) has a deliberate, stable interface designed to outlast its implementations.
@@ -413,7 +413,7 @@ The test of extensibility: *can a capability the original author never imagined 
 
 ## 23. AI Integration Philosophy
 
-AI is integral to Athena — it is in the name's spirit (*AI-assisted research operating system*) — but it is integrated under strict principles, because AI that can quietly produce wrong research or move capital is dangerous.
+AI is integral to Algroww — it is in the name's spirit (*AI-assisted research operating system*) — but it is integrated under strict principles, because AI that can quietly produce wrong research or move capital is dangerous.
 
 - **AI as a research collaborator, not an autonomous trader.** AI assists with hypothesis generation, literature/idea synthesis, feature and strategy scaffolding, parameter exploration, result interpretation, and explanation. It does **not** have unsupervised authority to deploy capital. Capital-affecting decisions remain human-gated.
 - **Interface-mediated and bounded.** AI participates through the same contracts and guardrails as any other component. It reads the ledger and knowledge base and writes proposals; it does not get privileged, unconstrained access to the system.
@@ -427,7 +427,7 @@ AI is integral to Athena — it is in the name's spirit (*AI-assisted research o
 
 ## 24. Success Metrics
 
-Athena's success is measured against its mission (research leverage and cumulative knowledge), not against the P&L of any single strategy. A strategy can lose money and the project can still be succeeding if the research process was honest and the knowledge was preserved.
+Algroww's success is measured against its mission (research leverage and cumulative knowledge), not against the P&L of any single strategy. A strategy can lose money and the project can still be succeeding if the research process was honest and the knowledge was preserved.
 
 **Process and platform metrics (primary):**
 
@@ -450,16 +450,16 @@ The hierarchy is deliberate: a platform that produces honest negative results ef
 
 ## 25. Future Vision
 
-In its mature form, Athena is the durable research instrument that makes a single quantitative researcher dramatically more effective than the sum of their individual scripts and notebooks could ever be. The long-horizon picture:
+In its mature form, Algroww is the durable research instrument that makes a single quantitative researcher dramatically more effective than the sum of their individual scripts and notebooks could ever be. The long-horizon picture:
 
 - **A compounding knowledge asset.** Years of preserved hypotheses, validations, failures, and deployed strategies form a body of market knowledge that no fresh start could replicate. The researcher's understanding of Indian markets is encoded in a durable, queryable form, and every new question is answered against that accumulated context.
 - **Research at the speed of thought, with institutional rigor.** Forming and honestly testing a hypothesis becomes a fluid, low-friction act, while the statistical guardrails that institutions take for granted are always on by default.
 - **A living portfolio of strategies.** Many validated strategies run concurrently, combined and risk-managed at the portfolio level, with capital allocated by evidence and continuously surveilled for decay.
 - **AI as a genuine research partner.** AI assistants, grounded in the knowledge base and bound by the platform's guardrails, propose ideas, catch self-deception, scaffold implementations, and explain results — multiplying the researcher's reach without ever escaping human gating on capital.
 - **Graceful expansion across markets and instruments.** Equities, ETFs, and indices first; futures and options later; potentially new segments and venues — each absorbed through adapters and new contract implementations, never through a rewrite.
-- **Longevity by design.** Because the architecture insulates a stable, abstract core from volatile external details, Athena survives broker changes, vendor changes, and shifts in technique over many years, remaining maintainable by one person throughout.
+- **Longevity by design.** Because the architecture insulates a stable, abstract core from volatile external details, Algroww survives broker changes, vendor changes, and shifts in technique over many years, remaining maintainable by one person throughout.
 
-Athena's enduring purpose is constant across all of this: to be a **research operating system** that turns the lonely, plumbing-heavy, self-deception-prone work of solo quantitative research into a disciplined, reproducible, cumulative, AI-amplified scientific practice — and thereby to maximize the chance of discovering, and the confidence of acting on, genuine inefficiencies in the Indian markets.
+Algroww's enduring purpose is constant across all of this: to be a **research operating system** that turns the lonely, plumbing-heavy, self-deception-prone work of solo quantitative research into a disciplined, reproducible, cumulative, AI-amplified scientific practice — and thereby to maximize the chance of discovering, and the confidence of acting on, genuine inefficiencies in the Indian markets.
 
 ---
 

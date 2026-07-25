@@ -31,21 +31,21 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from athena.app.bootstrap import (
+from algroww.app.bootstrap import (
     UpstoxAppCredentials,
     UpstoxLiveWiring,
     build_upstox_session,
 )
-from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
-from athena.domain.risk import GrossExposureRule, MaxWeightRule, RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy
-from athena.execution.primitives import OrderSide
-from athena.execution.upstox_auth import FileTokenStore, load_valid_token
-from athena.foundation.config.loader import TomlConfigLoader
-from athena.foundation.config.models import BROKER_SECRET_REF
-from athena.foundation.config.secrets import MappingSecretResolver
-from athena.foundation.core.errors import AthenaError
-from athena.foundation.core.identifiers import Symbol
+from algroww.domain.portfolio import PortfolioEngine, WeightedConstructor
+from algroww.domain.risk import GrossExposureRule, MaxWeightRule, RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy
+from algroww.execution.primitives import OrderSide
+from algroww.execution.upstox_auth import FileTokenStore, load_valid_token
+from algroww.foundation.config.loader import TomlConfigLoader
+from algroww.foundation.config.models import BROKER_SECRET_REF
+from algroww.foundation.config.secrets import MappingSecretResolver
+from algroww.foundation.core.errors import AlgrowwError
+from algroww.foundation.core.identifiers import Symbol
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _TOKEN_FILE = _REPO_ROOT / ".secrets" / "upstox_token.json"
@@ -110,7 +110,7 @@ def _read_token() -> str:
     """Resolve the day's token from the git-ignored login cache, or fail loud."""
     try:
         return load_valid_token(FileTokenStore(_TOKEN_FILE), now=datetime.now(tz=UTC))
-    except AthenaError as error:
+    except AlgrowwError as error:
         raise SystemExit(
             "no valid access token: run 'uv run python scripts/upstox_login.py' to obtain "
             f"one (see docs/RUNBOOK_PAPER_TRADING.md). Details: {error}"

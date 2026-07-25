@@ -13,11 +13,11 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Fill, Order, OrderSide
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId, RunId, Symbol
-from athena.research.analytics import EquityPoint, RunSubstrate, TotalReturn
-from athena.research.experiment import (
+from algroww.execution.broker import Fill, Order, OrderSide
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId, RunId, Symbol
+from algroww.research.analytics import EquityPoint, RunSubstrate, TotalReturn
+from algroww.research.experiment import (
     RUN_RECORD_SCHEMA_VERSION,
     CodeProvenance,
     DataProvenance,

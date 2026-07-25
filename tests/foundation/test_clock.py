@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from athena.foundation.core.clock import SimulatedClock, SystemClock
-from athena.foundation.core.errors import ClockError, ContractViolation
+from algroww.foundation.core.clock import SimulatedClock, SystemClock
+from algroww.foundation.core.errors import ClockError, ContractViolation
 
 _START = datetime(2024, 1, 1, 9, 15, tzinfo=UTC)
 

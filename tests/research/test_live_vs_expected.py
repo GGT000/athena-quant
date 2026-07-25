@@ -16,15 +16,15 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Fill, OrderSide
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import (
+from algroww.execution.broker import Fill, OrderSide
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import (
     HypothesisId,
     RunId,
     StrategyId,
     Symbol,
 )
-from athena.research.analytics import (
+from algroww.research.analytics import (
     AnalyticsEngine,
     EquityPoint,
     MetricId,
@@ -33,7 +33,7 @@ from athena.research.analytics import (
     RunSubstrate,
     TotalReturn,
 )
-from athena.research.experiment import (
+from algroww.research.experiment import (
     CodeProvenance,
     DataProvenance,
     EnvironmentFingerprint,
@@ -45,9 +45,9 @@ from athena.research.experiment import (
     RunOutputs,
     RunRecord,
 )
-from athena.research.knowledge import DeployedStrategyRecord, KnowledgeBase
-from athena.research.lifecycle import LifecycleStage, ResearchEngine
-from athena.research.live_surveillance import (
+from algroww.research.knowledge import DeployedStrategyRecord, KnowledgeBase
+from algroww.research.lifecycle import LifecycleStage, ResearchEngine
+from algroww.research.live_surveillance import (
     DivergenceBuilder,
     LedgerLiveSubstrateResolver,
     LiveVsExpectedSurveillance,
@@ -58,7 +58,7 @@ from athena.research.live_surveillance import (
     SurveillanceOutcome,
     UnassessableExpectation,
 )
-from athena.research.surveillance import (
+from algroww.research.surveillance import (
     DecayDetector,
     DecaySeverity,
     DecaySurveillance,

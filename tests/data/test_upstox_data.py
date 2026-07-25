@@ -15,11 +15,11 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import MarketDataPort
-from athena.data.upstox_data import UpstoxMarketData
-from athena.foundation.core.errors import ContractViolation, DataError
-from athena.foundation.core.identifiers import Symbol
-from athena.foundation.net.http import HttpError, HttpRequest, HttpResponse
+from algroww.data.market_data import MarketDataPort
+from algroww.data.upstox_data import UpstoxMarketData
+from algroww.foundation.core.errors import ContractViolation, DataError
+from algroww.foundation.core.identifiers import Symbol
+from algroww.foundation.net.http import HttpError, HttpRequest, HttpResponse
 
 _IST = timezone(timedelta(hours=5, minutes=30))
 _ACME = Symbol(value="ACME")

@@ -9,12 +9,12 @@ import importlib
 import pytest
 
 RING_PACKAGES = [
-    "athena",
-    "athena.foundation",
-    "athena.data",
-    "athena.domain",
-    "athena.execution",
-    "athena.research",
+    "algroww",
+    "algroww.foundation",
+    "algroww.data",
+    "algroww.domain",
+    "algroww.execution",
+    "algroww.research",
 ]
 
 

@@ -1,4 +1,4 @@
-# Project Athena — Data Architecture
+# Project Algroww — Data Architecture
 
 > **Document ID:** `docs/02_DATA_ARCHITECTURE.md`
 > **Status:** Authoritative subsystem design (data layer)
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Governs:** Data Engine, Data Providers, Instrument Master, Corporate Actions, Trading Calendars, market-data persistence
 
-This document specifies the **data layer** of Athena — the foundation on which every other subsystem stands. It answers one question: **how does Athena acquire, normalize, correct, store, and serve market data such that every result built on it is honest and reproducible?**
+This document specifies the **data layer** of Algroww — the foundation on which every other subsystem stands. It answers one question: **how does Algroww acquire, normalize, correct, store, and serve market data such that every result built on it is honest and reproducible?**
 
 It is a design document, not an implementation. It defines **contracts, ownership, invariants, and flows**. It contains no production code, no class implementations, and no concrete schemas with column types — those belong to the implementation phase that descends from this document. Where this document conflicts with `01_SYSTEM_ARCHITECTURE.md` or `00_PROJECT_SPEC.md`, the higher document prevails until amended.
 
@@ -16,7 +16,7 @@ It is a design document, not an implementation. It defines **contracts, ownershi
 
 Every downstream subsystem — Feature Engine, Strategy Engine, Portfolio Engine, Risk Engine, Backtesting Engine — consumes data and nothing produces value upstream of it. This has a hard consequence: **a defect in the data layer silently invalidates every result above it.** A lookahead leak, a missed stock split, a survivorship-biased universe, or a wrong trading-calendar assumption does not crash anything; it produces a beautiful, confident, wrong backtest that the researcher may then trade on.
 
-The data layer is therefore where Athena spends its correctness budget most heavily. The three guarantees this document exists to enforce are:
+The data layer is therefore where Algroww spends its correctness budget most heavily. The three guarantees this document exists to enforce are:
 
 1. **Point-in-time correctness** — every query is answerable as "what was knowable at time *t*?", and expressing a lookahead is hard, not merely discouraged.
 2. **Survivorship-free universes** — the instrument universe at any historical date includes instruments that have since been delisted, merged, or renamed.
@@ -70,7 +70,7 @@ The data layer is composed of several cohesive components, each with one respons
 | Component | Responsibility (owns) | Must never |
 |---|---|---|
 | **Data Engine** | The single provider-agnostic, point-in-time interface to all data. Orchestrates the other components and serves the core domain. | Expose vendor quirks upward; return future-leaking data; compute features. |
-| **Data Providers** | Vendor-specific adapters that translate one external source into Athena's canonical types. | Be referenced by any core subsystem directly; impose native formats upward; assume they are the only provider. |
+| **Data Providers** | Vendor-specific adapters that translate one external source into Algroww's canonical types. | Be referenced by any core subsystem directly; impose native formats upward; assume they are the only provider. |
 | **Instrument Master** | The canonical, point-in-time registry of every instrument (including delisted/renamed), with identity and metadata. | Drop historical instruments; conflate identity across symbol reuse. |
 | **Corporate Actions Service** | The authoritative, independently-ingested record of splits, bonuses, dividends, symbol changes; the derived adjustment factors; and the construction of adjusted series. | Infer actions from price jumps; apply adjustments using information from after the event in a point-in-time query. |
 | **Trading Calendar Service** | Exchange/segment trading sessions, holidays, and the definition of a valid bar timestamp. | Assume a single calendar; ignore segment-specific sessions. |
@@ -87,7 +87,7 @@ The **Data Engine is the only component the core domain talks to.** Everything e
 All data carries two distinct notions of time, and conflating them is the root cause of lookahead bugs:
 
 - **Event time** — the time the data *describes* (e.g., the trading day a bar represents).
-- **Knowledge time** (a.k.a. as-of / ingestion time) — the time at which Athena *could have known* that data (e.g., when a corporate action was announced/effective, when a late correction arrived, when a delisting was recorded).
+- **Knowledge time** (a.k.a. as-of / ingestion time) — the time at which Algroww *could have known* that data (e.g., when a corporate action was announced/effective, when a late correction arrived, when a delisting was recorded).
 
 A point-in-time query is parameterized by **both**: "give me the data describing event time ≤ T, as it was known at knowledge time ≤ T." The Data Engine contract makes the as-of knowledge time an explicit, first-class parameter of historical access. **Defaulting to "latest knowledge" is the lookahead trap**, so the research path always supplies an as-of bound.
 
@@ -121,7 +121,7 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 ### 5.2 Data Providers (adapters)
 **Purpose.** Adapt one external source (a vendor API, official exchange files such as bhavcopy, a broker's historical endpoint) to the Data Engine's canonical types.
 
-**Owns.** Authentication, request shaping, rate-limit handling, pagination, retry/backoff, and translation of native formats into Athena's canonical normalized records (including mapping native symbols to candidate identities for the Instrument Master to resolve).
+**Owns.** Authentication, request shaping, rate-limit handling, pagination, retry/backoff, and translation of native formats into Algroww's canonical normalized records (including mapping native symbols to candidate identities for the Instrument Master to resolve).
 
 **Contract shape (described, not coded).** A provider advertises *what it can supply* (which instruments/segments, which granularities, which history depth, whether it carries corporate actions) and answers normalized fetch requests for raw bars, instrument listings, and corporate-action events. It reports gaps and failures explicitly rather than fabricating data.
 
@@ -129,10 +129,10 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 
 **v1 providers.** Two concrete providers: **NSE Bhavcopy** (primary source of record for NSE daily equities/ETFs/indices and corporate actions) and **Yahoo Finance** (secondary/cross-check). Each satisfies the same provider contract, validated by a shared **provider contract test suite**, so any future provider is a drop-in. The **Upstox WebSocket** live adapter is added later for paper/live mode behind the same contract.
 
-> **Yahoo Finance scope caveat (be honest about what it can and cannot do).** Yahoo's `*.NS` coverage is weak in exactly the places Athena claims to defend: delisted names are largely absent, corporate-action history is incomplete, and Nifty Midcap/Smallcap deep history is patchy — and Yahoo typically exposes *already-adjusted* prices, which would smuggle in lookahead if trusted for point-in-time work. Yahoo is therefore treated as a **sanity cross-check for surviving large-caps only**, *not* a legitimate source across the full universe. It must never be relied on for delisted-name coverage, survivorship-free universes, or authoritative corporate actions — those come from Bhavcopy archives and the NSE Corporate Actions feed. The provider contract's "what it can supply" advertisement (above) is where this narrow scope is declared.
+> **Yahoo Finance scope caveat (be honest about what it can and cannot do).** Yahoo's `*.NS` coverage is weak in exactly the places Algroww claims to defend: delisted names are largely absent, corporate-action history is incomplete, and Nifty Midcap/Smallcap deep history is patchy — and Yahoo typically exposes *already-adjusted* prices, which would smuggle in lookahead if trusted for point-in-time work. Yahoo is therefore treated as a **sanity cross-check for surviving large-caps only**, *not* a legitimate source across the full universe. It must never be relied on for delisted-name coverage, survivorship-free universes, or authoritative corporate actions — those come from Bhavcopy archives and the NSE Corporate Actions feed. The provider contract's "what it can supply" advertisement (above) is where this narrow scope is declared.
 
 ### 5.3 Instrument Master
-**Purpose.** Be the canonical, point-in-time registry of every instrument Athena has ever known, including delisted, merged, and renamed names — the primary defense against survivorship bias.
+**Purpose.** Be the canonical, point-in-time registry of every instrument Algroww has ever known, including delisted, merged, and renamed names — the primary defense against survivorship bias.
 
 **Owns.**
 - Stable internal instrument identities.
@@ -157,7 +157,7 @@ A tradable symbol (e.g., a ticker) is **not** a stable identity. Symbols are reu
 
 **Never.** Applies an action's adjustment to data dated before that action was knowable; derives actions implicitly by inferring them from price jumps (they are ingested as authoritative facts); bakes adjustment irreversibly into stored raw data (raw, actions, and factors are stored separately so any as-of view can be reconstructed).
 
-**Elective actions require a *policy*, not just an adjustment (designed-for).** Some corporate actions are not merely price/quantity adjustments — they require the *holder to elect* an action, and a backtest must model that election. Rights issues (subscribe or renounce), buybacks (tender vs. open-market participation), Offer-for-Sale (OFS) participation, schemes of arrangement, and mergers with cash-plus-stock consideration all fall here. Treating these as pure adjustable facts (as the base adjustment machinery does) is insufficient. Athena therefore reserves a **corporate-action policy** as a designed-for extension: a pluggable decision (default: the neutral/non-participating baseline — e.g., renounce rights, do not tender) that lives adjacent to the strategy contract or as a portfolio construction constraint (doc 05), *not* inside the ingest-and-adjust path. The Corporate Actions Service supplies the *facts and the election options*; the *policy* that responds to them is a separate, testable concern. v1 may implement only the neutral baseline, but the data model records enough (action type, terms, election window) for a policy to be added without redesign.
+**Elective actions require a *policy*, not just an adjustment (designed-for).** Some corporate actions are not merely price/quantity adjustments — they require the *holder to elect* an action, and a backtest must model that election. Rights issues (subscribe or renounce), buybacks (tender vs. open-market participation), Offer-for-Sale (OFS) participation, schemes of arrangement, and mergers with cash-plus-stock consideration all fall here. Treating these as pure adjustable facts (as the base adjustment machinery does) is insufficient. Algroww therefore reserves a **corporate-action policy** as a designed-for extension: a pluggable decision (default: the neutral/non-participating baseline — e.g., renounce rights, do not tender) that lives adjacent to the strategy contract or as a portfolio construction constraint (doc 05), *not* inside the ingest-and-adjust path. The Corporate Actions Service supplies the *facts and the election options*; the *policy* that responds to them is a separate, testable concern. v1 may implement only the neutral baseline, but the data model records enough (action type, terms, election window) for a policy to be added without redesign.
 
 **Dividend tax treatment (feeds Analytics).** Post-2020, Indian dividends are taxable in the holder's hands (with TDS at source). The price-only vs. total-return adjustment methodology (below and §5.6) governs *price series*; separately, the recorded dividend facts must retain enough detail (gross amount, ex-date, knowledge time) that **Analytics (doc 11) can compute both pre-tax and post-tax total return**. This matters for live P&L reconciliation: without post-tax total return, realized live P&L will diverge from a pre-tax backtest by the TDS/dividend-tax amount. The data layer owns the *facts*; Analytics (doc 11) owns the *tax-aware metric*; the two must not be conflated.
 
@@ -303,7 +303,7 @@ The litmus test: *given a backtest from a year ago, can the exact data it saw be
 
 ## 11. Indian-Market Specifics (Isolated, Not Pervasive)
 
-Indian-market detail is confined to the data layer so the rest of Athena stays market-agnostic:
+Indian-market detail is confined to the data layer so the rest of Algroww stays market-agnostic:
 
 - **NSE/BSE segments and sessions** live in the Trading Calendar Service.
 - **Corporate-action density** (splits, bonuses, dividends, rights common in Indian equities) is owned by the Corporate Actions Service.
@@ -324,7 +324,7 @@ Following the blueprint's "fail loudly in research" rule:
 
 - **Suspect data never silently lands.** The validation gate halts and alerts on anomalies rather than publishing questionable history.
 - **Gaps are explicit facts, not silence.** A missing trading day is recorded as a known gap, distinguishable from "no data fetched yet," so downstream code can decide rather than guess.
-- **Errors are typed and translated at the adapter boundary.** Provider/transport failures become Athena's data-error taxonomy; inner subsystems never see vendor-specific errors.
+- **Errors are typed and translated at the adapter boundary.** Provider/transport failures become Algroww's data-error taxonomy; inner subsystems never see vendor-specific errors.
 - **Provenance and audit.** Every datum's source and knowledge time are retained so any later-discovered data problem can be traced and scoped.
 
 A wrong-but-plausible number is the enemy; the data layer is engineered to make silence and fabrication impossible and to surface uncertainty loudly.
@@ -333,7 +333,7 @@ A wrong-but-plausible number is the enemy; the data layer is engineered to make 
 
 ## 13. Testing Strategy for the Data Layer
 
-Because data defects are silent and catastrophic, this layer carries the deepest testing in Athena:
+Because data defects are silent and catastrophic, this layer carries the deepest testing in Algroww:
 
 - **Provider contract tests.** A shared suite every provider implementation must pass, guaranteeing identical behavior at the boundary so providers are truly interchangeable.
 - **Point-in-time property tests.** Generated queries assert that no fact dated after the as-of knowledge time can ever surface.

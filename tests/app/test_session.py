@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from athena.app.session import (
+from algroww.app.session import (
     DailyAfterCloseSchedule,
     LiveSession,
     SessionOutcome,
@@ -24,15 +24,15 @@ from athena.app.session import (
     Sleeper,
     WallClockSleeper,
 )
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.live import LiveRuntime, TickReport
-from athena.domain.portfolio import PortfolioEngine, WeightedConstructor
-from athena.domain.risk import RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy
-from athena.execution.broker import SimulatedBroker
-from athena.foundation.core.errors import BrokerAuthError, ClockError
-from athena.foundation.core.identifiers import Symbol
-from athena.foundation.logging.core import CorrelationContext, RecordingSink, StructuredLogger
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.live import LiveRuntime, TickReport
+from algroww.domain.portfolio import PortfolioEngine, WeightedConstructor
+from algroww.domain.risk import RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy
+from algroww.execution.broker import SimulatedBroker
+from algroww.foundation.core.errors import BrokerAuthError, ClockError
+from algroww.foundation.core.identifiers import Symbol
+from algroww.foundation.logging.core import CorrelationContext, RecordingSink, StructuredLogger
 
 _INSTANTS = [datetime(2024, 1, day, 15, 30, tzinfo=UTC) for day in (1, 2, 3)]
 
@@ -231,8 +231,8 @@ def test_a_halted_report_stops_the_session() -> None:
 
 # --- 6. A risk rejection is normal control flow, not a halt ---
 def test_a_rejection_does_not_halt_the_session() -> None:
-    from athena.domain.driving import RejectedTarget
-    from athena.domain.risk import RiskDecision, RiskVerdict
+    from algroww.domain.driving import RejectedTarget
+    from algroww.domain.risk import RiskDecision, RiskVerdict
 
     verdict = RiskVerdict(
         decision=RiskDecision.REJECT,

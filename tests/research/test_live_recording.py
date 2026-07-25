@@ -15,11 +15,11 @@ from decimal import Decimal
 
 import pytest
 
-from athena.domain.equity import EquityPoint
-from athena.execution.broker import Fill, OrderSide
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId, RunId, Symbol
-from athena.research.experiment import (
+from algroww.domain.equity import EquityPoint
+from algroww.execution.broker import Fill, OrderSide
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId, RunId, Symbol
+from algroww.research.experiment import (
     DataProvenance,
     EnvironmentFingerprint,
     ExperimentLedger,
@@ -30,7 +30,7 @@ from athena.research.experiment import (
     RunConfiguration,
     RunRecord,
 )
-from athena.research.live_recording import LiveRunRecorder
+from algroww.research.live_recording import LiveRunRecorder
 
 _HYP = HypothesisId("h1")
 _RUN = RunId("live/2024-06-01")

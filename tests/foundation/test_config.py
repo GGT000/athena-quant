@@ -9,23 +9,23 @@ from pathlib import Path
 
 import pytest
 
-from athena.foundation.config.loader import MappingConfigLoader, TomlConfigLoader
-from athena.foundation.config.models import (
+from algroww.foundation.config.loader import MappingConfigLoader, TomlConfigLoader
+from algroww.foundation.config.models import (
     BROKER_SECRET_REF,
-    AthenaConfig,
+    AlgrowwConfig,
     RunMode,
 )
-from athena.foundation.config.secrets import (
+from algroww.foundation.config.secrets import (
     EnvSecretResolver,
     MappingSecretResolver,
 )
-from athena.foundation.core.errors import ConfigurationError
+from algroww.foundation.core.errors import ConfigurationError
 
 _START = datetime(2024, 1, 1, tzinfo=UTC)
 
 
-def _valid_backtest() -> AthenaConfig:
-    return AthenaConfig(
+def _valid_backtest() -> AlgrowwConfig:
+    return AlgrowwConfig(
         run_mode=RunMode.BACKTEST,
         environment="dev",
         random_seed=42,
@@ -40,19 +40,19 @@ def test_valid_backtest_config_constructs() -> None:
 
 def test_backtest_requires_simulation_start() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(run_mode=RunMode.BACKTEST, environment="dev", random_seed=1)
+        AlgrowwConfig(run_mode=RunMode.BACKTEST, environment="dev", random_seed=1)
 
 
 def test_backtest_requires_random_seed() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(
+        AlgrowwConfig(
             run_mode=RunMode.BACKTEST, environment="dev", simulation_start=_START
         )
 
 
 def test_backtest_rejects_naive_simulation_start() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(
+        AlgrowwConfig(
             run_mode=RunMode.BACKTEST,
             environment="dev",
             random_seed=1,
@@ -62,12 +62,12 @@ def test_backtest_rejects_naive_simulation_start() -> None:
 
 def test_live_requires_broker_secret_reference() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(run_mode=RunMode.LIVE, environment="prod")
+        AlgrowwConfig(run_mode=RunMode.LIVE, environment="prod")
 
 
 def test_live_rejects_simulation_start() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(
+        AlgrowwConfig(
             run_mode=RunMode.LIVE,
             environment="prod",
             simulation_start=_START,
@@ -77,7 +77,7 @@ def test_live_rejects_simulation_start() -> None:
 
 def test_empty_environment_is_rejected() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(
+        AlgrowwConfig(
             run_mode=RunMode.BACKTEST,
             environment="  ",
             random_seed=1,
@@ -87,7 +87,7 @@ def test_empty_environment_is_rejected() -> None:
 
 def test_empty_secret_reference_is_rejected() -> None:
     with pytest.raises(ConfigurationError):
-        AthenaConfig(
+        AlgrowwConfig(
             run_mode=RunMode.LIVE,
             environment="prod",
             secret_refs={BROKER_SECRET_REF: "  "},
@@ -95,7 +95,7 @@ def test_empty_secret_reference_is_rejected() -> None:
 
 
 def test_secret_refs_are_immutable() -> None:
-    config = AthenaConfig(
+    config = AlgrowwConfig(
         run_mode=RunMode.LIVE,
         environment="prod",
         secret_refs={BROKER_SECRET_REF: "UPSTOX_TOKEN"},
@@ -155,7 +155,7 @@ def test_env_secret_resolver_reads_environment(
 
 
 def test_toml_loader_builds_backtest_with_native_datetime(tmp_path: Path) -> None:
-    path = tmp_path / "athena.toml"
+    path = tmp_path / "algroww.toml"
     path.write_text(
         'run_mode = "backtest"\n'
         'environment = "dev"\n'
@@ -169,7 +169,7 @@ def test_toml_loader_builds_backtest_with_native_datetime(tmp_path: Path) -> Non
 
 
 def test_toml_loader_parses_live_with_secret_refs_table(tmp_path: Path) -> None:
-    path = tmp_path / "athena.toml"
+    path = tmp_path / "algroww.toml"
     path.write_text(
         'run_mode = "live"\n'
         'environment = "prod"\n'
@@ -189,7 +189,7 @@ def test_toml_loader_missing_file_fails_fast(tmp_path: Path) -> None:
 
 
 def test_toml_loader_rejects_malformed_toml(tmp_path: Path) -> None:
-    path = tmp_path / "athena.toml"
+    path = tmp_path / "algroww.toml"
     path.write_text("run_mode = = broken", encoding="utf-8")
     with pytest.raises(ConfigurationError):
         TomlConfigLoader(path).load()
@@ -198,7 +198,7 @@ def test_toml_loader_rejects_malformed_toml(tmp_path: Path) -> None:
 def test_toml_loader_reuses_mapping_validation(tmp_path: Path) -> None:
     # An unknown run_mode must be rejected by the same validation the mapping
     # loader uses — the file adapter adds no parallel validation path.
-    path = tmp_path / "athena.toml"
+    path = tmp_path / "algroww.toml"
     path.write_text('run_mode = "turbo"\nenvironment = "dev"\n', encoding="utf-8")
     with pytest.raises(ConfigurationError):
         TomlConfigLoader(path).load()

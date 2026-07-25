@@ -22,7 +22,7 @@ uv run python scripts/upstox_login.py
 ```
 
 The Upstox browser login (your username + password + PIN/TOTP) is the one step that must be
-done by a human — Athena never sees or stores those. Everything after the login (exchanging
+done by a human — Algroww never sees or stores those. Everything after the login (exchanging
 the code, caching the token, tracking its expiry) is automated.
 
 ## Quick manual token drop (optional, for a fast read-only test)

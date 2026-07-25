@@ -14,16 +14,16 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from athena.domain.equity import EquityPoint
-from athena.execution.broker import Fill, OrderSide
-from athena.foundation.core.identifiers import HypothesisId, RunId, StrategyId, Symbol
-from athena.research.analytics import (
+from algroww.domain.equity import EquityPoint
+from algroww.execution.broker import Fill, OrderSide
+from algroww.foundation.core.identifiers import HypothesisId, RunId, StrategyId, Symbol
+from algroww.research.analytics import (
     AnalyticsEngine,
     MetricId,
     MetricRegistry,
     TotalReturn,
 )
-from athena.research.experiment import (
+from algroww.research.experiment import (
     DataProvenance,
     EnvironmentFingerprint,
     ExperimentLedger,
@@ -33,16 +33,16 @@ from athena.research.experiment import (
     HypothesisRegistry,
     RunConfiguration,
 )
-from athena.research.knowledge import DeployedStrategyRecord, KnowledgeBase
-from athena.research.lifecycle import LifecycleStage, ResearchEngine
-from athena.research.live_recording import LiveRunRecorder
-from athena.research.live_surveillance import (
+from algroww.research.knowledge import DeployedStrategyRecord, KnowledgeBase
+from algroww.research.lifecycle import LifecycleStage, ResearchEngine
+from algroww.research.live_recording import LiveRunRecorder
+from algroww.research.live_surveillance import (
     DivergenceBuilder,
     LedgerLiveSubstrateResolver,
     LiveVsExpectedSurveillance,
     SurveillanceCycle,
 )
-from athena.research.surveillance import (
+from algroww.research.surveillance import (
     DecayDetector,
     DecaySeverity,
     DecaySurveillance,

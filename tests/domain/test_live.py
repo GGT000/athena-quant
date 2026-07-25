@@ -17,21 +17,21 @@ from decimal import Decimal
 
 import pytest
 
-from athena.data.market_data import Bar, InMemoryMarketData
-from athena.domain.allocation import EqualAllocation
-from athena.domain.backtesting import BacktestingEngine
-from athena.domain.live import LiveRuntime, MultiStrategyLiveRuntime, TickReport
-from athena.domain.portfolio import (
+from algroww.data.market_data import Bar, InMemoryMarketData
+from algroww.domain.allocation import EqualAllocation
+from algroww.domain.backtesting import BacktestingEngine
+from algroww.domain.live import LiveRuntime, MultiStrategyLiveRuntime, TickReport
+from algroww.domain.portfolio import (
     MultiStrategyPortfolioEngine,
     PortfolioEngine,
     WeightedConstructor,
 )
-from athena.domain.risk import KillSwitch, MaxPositionValueRule, RiskEngine
-from athena.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
-from athena.execution.broker import BrokerCapabilities, Fill, Order, SimulatedBroker
-from athena.foundation.core.clock import SimulatedClock
-from athena.foundation.core.errors import BrokerAuthError, ClockError
-from athena.foundation.core.identifiers import StrategyId, Symbol
+from algroww.domain.risk import KillSwitch, MaxPositionValueRule, RiskEngine
+from algroww.domain.strategy import BuyAndHoldStrategy, Intent, Observation, Strategy
+from algroww.execution.broker import BrokerCapabilities, Fill, Order, SimulatedBroker
+from algroww.foundation.core.clock import SimulatedClock
+from algroww.foundation.core.errors import BrokerAuthError, ClockError
+from algroww.foundation.core.identifiers import StrategyId, Symbol
 
 _SYM = Symbol("INFY")
 _A = Symbol("AAA")

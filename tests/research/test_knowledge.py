@@ -14,10 +14,10 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.broker import Fill, OrderSide
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId, RunId, StrategyId, Symbol
-from athena.research.experiment import (
+from algroww.execution.broker import Fill, OrderSide
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId, RunId, StrategyId, Symbol
+from algroww.research.experiment import (
     CodeProvenance,
     DataProvenance,
     EnvironmentFingerprint,
@@ -29,7 +29,7 @@ from athena.research.experiment import (
     RunOutputs,
     RunRecord,
 )
-from athena.research.knowledge import (
+from algroww.research.knowledge import (
     AuthorKind,
     DeployedStrategyRecord,
     FailureRecord,

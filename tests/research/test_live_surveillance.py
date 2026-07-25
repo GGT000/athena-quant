@@ -14,9 +14,9 @@ from decimal import Decimal
 
 import pytest
 
-from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId
-from athena.research.analytics import (
+from algroww.foundation.core.errors import ContractViolation
+from algroww.foundation.core.identifiers import HypothesisId
+from algroww.research.analytics import (
     AnalyticsEngine,
     EquityPoint,
     InMemorySubstrate,
@@ -25,11 +25,11 @@ from athena.research.analytics import (
     MetricValue,
     TotalReturn,
 )
-from athena.research.live_surveillance import (
+from algroww.research.live_surveillance import (
     DivergenceBuilder,
     UnassessableExpectation,
 )
-from athena.research.surveillance import DivergenceObservation
+from algroww.research.surveillance import DivergenceObservation
 
 _HYP = HypothesisId("h1")
 _EPOCH = datetime(2024, 6, 1, 15, 30, tzinfo=UTC)

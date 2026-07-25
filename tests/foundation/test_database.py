@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from athena.foundation.core.errors import ContractViolation, StorageIntegrityError
-from athena.foundation.database.references import VersionRef
-from athena.foundation.database.stores import (
+from algroww.foundation.core.errors import ContractViolation, StorageIntegrityError
+from algroww.foundation.database.references import VersionRef
+from algroww.foundation.database.stores import (
     InMemoryAppendOnlyStore,
     InMemoryVersionedArtifactStore,
 )

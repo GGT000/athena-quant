@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from athena.execution.costs import (
+from algroww.execution.costs import (
     DEFAULT_CHARGE_SCHEDULE,
     CostBreakdown,
     FixedBpsSlippage,
@@ -25,8 +25,8 @@ from athena.execution.costs import (
     ZeroCostModel,
     classify_gain,
 )
-from athena.execution.primitives import OrderSide
-from athena.foundation.core.errors import ContractViolation
+from algroww.execution.primitives import OrderSide
+from algroww.foundation.core.errors import ContractViolation
 
 
 # --- Slippage ---------------------------------------------------------------

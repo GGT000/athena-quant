@@ -7,7 +7,7 @@
 
 ## Context
 
-Doc 09 §5 requires configuration to be a *single validated source*, injected rather than fetched globally, with secrets held by reference. To keep the on-disk *format* from blocking Phase 0, the loader was split: a format-specific step parses bytes into a plain mapping, and `MappingConfigLoader` turns that mapping into a validated `AthenaConfig` (all shape and cross-field checks in one place). Doc 09 §12 item 1 left the concrete file format open. Phase 0 now needs a file-backed loader so a run can be configured from disk rather than an in-memory mapping.
+Doc 09 §5 requires configuration to be a *single validated source*, injected rather than fetched globally, with secrets held by reference. To keep the on-disk *format* from blocking Phase 0, the loader was split: a format-specific step parses bytes into a plain mapping, and `MappingConfigLoader` turns that mapping into a validated `AlgrowwConfig` (all shape and cross-field checks in one place). Doc 09 §12 item 1 left the concrete file format open. Phase 0 now needs a file-backed loader so a run can be configured from disk rather than an in-memory mapping.
 
 ## Decision
 

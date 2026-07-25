@@ -1,4 +1,4 @@
-# Project Athena — System Architecture
+# Project Algroww — System Architecture
 
 > **Document ID:** `docs/01_SYSTEM_ARCHITECTURE.md`
 > **Status:** Authoritative architectural blueprint
@@ -6,7 +6,7 @@
 > **Audience:** Future contributors, software engineers, AI coding assistants, project owner
 > **Referenced by:** Every subsystem design document and implementation phase
 
-This document answers a single question: **how is Athena organized internally?** It defines the subsystems, their responsibilities and boundaries, the dependency rules that hold them apart, and the flows of data, events, configuration, logs, and errors that connect them. It derives its authority from, and must remain consistent with, the constitutional specification in `00_PROJECT_SPEC.md`.
+This document answers a single question: **how is Algroww organized internally?** It defines the subsystems, their responsibilities and boundaries, the dependency rules that hold them apart, and the flows of data, events, configuration, logs, and errors that connect them. It derives its authority from, and must remain consistent with, the constitutional specification in `00_PROJECT_SPEC.md`.
 
 This is an *architecture* document. It deliberately contains **no implementation code, no class designs, and no algorithms**. It describes structure, contracts, ownership, and flow. Concrete schemas, interface signatures, and algorithms belong to later phase documents that descend from this blueprint.
 
@@ -14,9 +14,9 @@ This is an *architecture* document. It deliberately contains **no implementation
 
 ## 1. Architectural Overview
 
-Athena is structured as a set of **independent subsystems communicating across stable interfaces**, organized into concentric rings of dependency. The innermost rings hold slow-changing, abstract concepts (what a strategy is, what risk means, how a backtest works); the outermost rings hold volatile, concrete details (a specific broker's API, a particular data vendor's format, a storage technology). **Dependencies always point inward.** No inner subsystem may know anything about an outer one.
+Algroww is structured as a set of **independent subsystems communicating across stable interfaces**, organized into concentric rings of dependency. The innermost rings hold slow-changing, abstract concepts (what a strategy is, what risk means, how a backtest works); the outermost rings hold volatile, concrete details (a specific broker's API, a particular data vendor's format, a storage technology). **Dependencies always point inward.** No inner subsystem may know anything about an outer one.
 
-This is a direct application of the clean-architecture principle from the constitution. The valuable, durable core of Athena — the research logic — must be insulated from the churn of the outside world so that swapping Upstox for another broker, or one data vendor for another, never reaches into research code. The mechanism that makes this real is **interface-driven design with dependency injection**: every replaceable capability is defined first as an abstract contract, and concrete implementations are supplied from the outside.
+This is a direct application of the clean-architecture principle from the constitution. The valuable, durable core of Algroww — the research logic — must be insulated from the churn of the outside world so that swapping Upstox for another broker, or one data vendor for another, never reaches into research code. The mechanism that makes this real is **interface-driven design with dependency injection**: every replaceable capability is defined first as an abstract contract, and concrete implementations are supplied from the outside.
 
 Three structural ideas govern the whole architecture:
 
@@ -24,7 +24,7 @@ Three structural ideas govern the whole architecture:
 - **The same core runs research and live trading.** Because data and execution arrive through injected ports, the identical strategy/portfolio/risk core is wired to historical data and a simulated broker for backtesting, and to live data and a real broker for production. This guarantees research/production parity — the single most important property for trustworthy research.
 - **Research is the center of gravity; execution is a leaf.** The architecture invests the most structural care in the research, backtesting, and knowledge subsystems. Execution and the broker layer are deliberately thin, isolated, and replaceable.
 
-Athena is designed to support, from day one and without redesign: multiple brokers, multiple data providers, multiple exchanges, multiple strategies, multiple portfolio-construction methods, multiple feature libraries, multiple machine-learning models, and multiple execution modes (backtest, paper, live). Nowhere does the architecture assume singularity of any of these.
+Algroww is designed to support, from day one and without redesign: multiple brokers, multiple data providers, multiple exchanges, multiple strategies, multiple portfolio-construction methods, multiple feature libraries, multiple machine-learning models, and multiple execution modes (backtest, paper, live). Nowhere does the architecture assume singularity of any of these.
 
 ---
 
@@ -86,7 +86,7 @@ The **cross-cutting foundation** (infrastructure, configuration, logging, databa
 
 ## 3. Core Subsystems
 
-Athena is composed of the following subsystems. Each is defined fully in Section 4. They are grouped by ring:
+Algroww is composed of the following subsystems. Each is defined fully in Section 4. They are grouped by ring:
 
 **Cross-cutting foundation**
 1. Core Infrastructure
@@ -140,7 +140,7 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 **Never.** Never makes control-flow decisions. Never is the channel for inter-module communication (logs are for observation, not for passing data between subsystems). Never silently swallows errors.
 
 ### 4.4 Database Layer
-**Purpose.** Provide persistence behind storage interfaces for the distinct stores Athena needs: time-series market data, the experiment ledger, and the knowledge base. Each store has different access patterns and may use different technology, but all sit behind contracts.
+**Purpose.** Provide persistence behind storage interfaces for the distinct stores Algroww needs: time-series market data, the experiment ledger, and the knowledge base. Each store has different access patterns and may use different technology, but all sit behind contracts.
 **Owns.** Storage contracts and the mapping from domain concepts to physical storage; data-versioning references; transactional integrity of persisted artifacts.
 **Never.** Never leaks storage technology into the domain (no subsystem above knows whether something is a file, a time-series DB, or a relational store). Never contains business logic — it persists and retrieves; it does not compute features, signals, or risk.
 
@@ -156,7 +156,7 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 
 ### 4.7 Data Providers
 **Purpose.** Adapt specific external data vendors to the Data Engine's contracts. Each provider is an interchangeable adapter.
-**Owns.** All vendor-specific knowledge: authentication, request shapes, rate limits, format translation into Athena's canonical types.
+**Owns.** All vendor-specific knowledge: authentication, request shapes, rate limits, format translation into Algroww's canonical types.
 **Never.** Never is referenced directly by any core-domain subsystem — only the Data Engine consumes providers. Never imposes its native format on the rest of the system. Never makes assumptions that only one provider exists.
 
 ### 4.8 Feature Engine
@@ -196,7 +196,7 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 
 ### 4.15 Broker Layer
 **Purpose.** Provide a broker-agnostic contract for order routing and account/position state, with interchangeable adapters (Upstox first; a simulated broker mirroring the same contract for backtest/paper; future brokers later).
-**Owns.** All broker-specific knowledge: authentication, order semantics, account/position retrieval, error translation into Athena's taxonomy.
+**Owns.** All broker-specific knowledge: authentication, order semantics, account/position retrieval, error translation into Algroww's taxonomy.
 **Never.** Never is referenced directly by the core domain except through the Execution Engine. Never makes trading decisions. Never assumes a single broker exists. Vendor quirks stop here.
 
 ### 4.16 Research Engine
@@ -228,7 +228,7 @@ Each subsystem is described below in terms of three things: its **purpose**, wha
 
 ## 5. Data Flow Through the Platform
 
-Information moves through Athena along a single, consistent pipeline. The same pipeline serves both research and live trading — only the data source (historical vs. live) and the execution target (simulated vs. real broker) differ, because both are injected ports.
+Information moves through Algroww along a single, consistent pipeline. The same pipeline serves both research and live trading — only the data source (historical vs. live) and the execution target (simulated vs. real broker) differ, because both are injected ports.
 
 ```
         Market Data (via Data Engine, point-in-time)
@@ -338,10 +338,10 @@ Interfaces are the load-bearing elements of this architecture. They are designed
 
 ## 9. Folder Ownership
 
-The repository structure mirrors the architecture so the layout itself communicates the design. The repository holds a top-level scaffold (`docs/`, `src/`, `tests/`, `research/`, `experiments/`, `data/`, `notebooks/`, `scripts/`, `config/`). Under `src/athena/`, the **ring-level packages exist** — `foundation`, `data`, `domain`, `execution`, `research` — each with a `README.md` mapping it to the subsystems in §3–§4; this locks the ring decomposition (which the architecture fixes) in code, not just prose. The *internal module layout within each ring package* is deliberately deferred to **Phase 0** (Foundations & Contracts), because those finer boundaries are a Phase 0 design decision. Conceptual ownership:
+The repository structure mirrors the architecture so the layout itself communicates the design. The repository holds a top-level scaffold (`docs/`, `src/`, `tests/`, `research/`, `experiments/`, `data/`, `notebooks/`, `scripts/`, `config/`). Under `src/algroww/`, the **ring-level packages exist** — `foundation`, `data`, `domain`, `execution`, `research` — each with a `README.md` mapping it to the subsystems in §3–§4; this locks the ring decomposition (which the architecture fixes) in code, not just prose. The *internal module layout within each ring package* is deliberately deferred to **Phase 0** (Foundations & Contracts), because those finer boundaries are a Phase 0 design decision. Conceptual ownership:
 
 - **`docs/`** — Owned by documentation. Holds the numbered, authoritative design lineage rooted in `00_PROJECT_SPEC.md` and this document, plus `GLOSSARY.md` and `adr/`. No code.
-- **`src/`** — Owned by the subsystems. Under `src/athena/`, organized by architectural concern into the ring packages **`foundation` / `data` / `domain` / `execution` / `research`**, so each directory maps to a ring/subsystem in this document. Contracts are placed in clearly discoverable locations (within the relevant ring package) so humans and AI can find the shape to implement against. Module layout *within* each ring package is established in Phase 0.
+- **`src/`** — Owned by the subsystems. Under `src/algroww/`, organized by architectural concern into the ring packages **`foundation` / `data` / `domain` / `execution` / `research`**, so each directory maps to a ring/subsystem in this document. Contracts are placed in clearly discoverable locations (within the relevant ring package) so humans and AI can find the shape to implement against. Module layout *within* each ring package is established in Phase 0.
 - **`tests/`** — Owned by the testing strategy. Unit tests per subsystem, contract tests per port, and integration tests for the end-to-end pipeline against fixtures.
 - **`research/`** — Owned by exploratory research notes and references; not production code.
 - **`notebooks/`** — Owned by interactive exploration. Notebooks are for exploration only; promoted logic graduates into tested `src/` modules and never remains the home of production logic.
@@ -555,7 +555,7 @@ Every architecture chooses; honesty requires stating what was traded away and wh
 
 - **Indirection vs. simplicity.** Ports, adapters, contracts, and an event bus add layers of indirection that a single quick script would not have. *Decision:* accept the indirection. The cost is more upfront structure; the benefit is broker/vendor independence, testability, and a core that survives years of change. For a multi-year, single-maintainer platform, the indirection pays for itself many times over. The qualifier "event-driven *where appropriate*" limits indirection to seams that benefit.
 
-- **Research velocity over execution latency.** The architecture routes execution through abstraction layers (Execution Engine → Broker Layer → adapter) that add latency relative to calling a broker API directly. *Decision:* accept it. Athena explicitly optimizes for research throughput and correctness, not microsecond execution; the strategies it targets are insensitive to this latency. This is the central bet of the project, restated structurally.
+- **Research velocity over execution latency.** The architecture routes execution through abstraction layers (Execution Engine → Broker Layer → adapter) that add latency relative to calling a broker API directly. *Decision:* accept it. Algroww explicitly optimizes for research throughput and correctness, not microsecond execution; the strategies it targets are insensitive to this latency. This is the central bet of the project, restated structurally.
 
 - **Determinism over raw speed in research.** Enforcing deterministic clocks, seeded randomness, and point-in-time access constrains some performance optimizations. *Decision:* correctness and reproducibility win. A faster backtest that can leak the future is worthless; performance work targets only stages that demonstrably bottleneck iteration, never at the cost of these guarantees.
 
