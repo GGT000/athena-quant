@@ -257,9 +257,28 @@ only in the config value and, as a consequence of it, the broker behind the exec
 `PaperBroker` (simulated fills, no venue order) in paper, `UpstoxBroker` (real market orders)
 in live. Before the first live session:
 
-1. **Verify the Upstox wire.** Confirm every endpoint path, JSON field, and the OAuth exchange
-   against Upstox's current v2 documentation, then run a paper session and reconcile its
-   orders/positions/fills against the Upstox web terminal.
+0. **Register a static IP with Upstox (HARD PREREQUISITE for order placement).** Upstox blocks
+   its **order-related** APIs (place/modify/cancel order) unless the request originates from a
+   static IP address pre-registered against your API app. Read-only APIs (market-data candles,
+   positions) are **not** subject to this, which is why data and account checks succeed while an
+   order attempt fails. An unregistered caller gets:
+
+   ```
+   HTTP 403: UDAPI1154: Access to this API is blocked due to static IP restrictions.
+   Reason: No static IP has been configured.
+   ```
+
+   This was confirmed live on 2026-07-25: stages 1–2 of `scripts/verify_upstox.py` (data +
+   account) passed and the order POST was **authenticated and reached the endpoint** — the only
+   block was the static-IP policy, so the wire format itself is validated up to that gate. To
+   clear it: obtain a static IP (a fixed ISP IP, or run Athena from a cloud VM / VPN egress with
+   a stable public IP), then register that IP in the Upstox developer console under your app's
+   settings. Order placement only works from a machine whose public IP matches a registered one.
+
+1. **Verify the remaining Upstox wire.** With the static IP cleared, place ONE real (or AMO)
+   order via `scripts/verify_upstox.py --place-test-order` and reconcile the resulting
+   order/fill against the Upstox web terminal — the order-placement and trade-poll response
+   shapes are the last part of the wire not yet exercised end-to-end against the live venue.
 2. **Start tiny.** Deploy a small amount of capital first (doc 08 research lifecycle:
    small-capital deployment precedes production).
 3. **Wire an alert channel and a kill switch.** Pass `alert_channel=` and `kill_switch=` to
@@ -269,7 +288,11 @@ in live. Before the first live session:
 
 ## 10. Known deferrals (tracked, by design)
 
-- Concrete Upstox endpoint/JSON/OAuth shapes are **unverified against the live API** (ADR-0006).
+- **Order placement requires a registered static IP** (Upstox `UDAPI1154`); until one is
+  configured, only the read-only (market-data, positions) paths are usable. Verified live
+  2026-07-25 — see §9 step 0.
+- Concrete Upstox market-data and account shapes are **live-verified** (2026-07-25); the
+  order-placement / trade-poll response shapes remain unverified pending the static-IP gate.
 - Intraday / WebSocket streaming market data is deferred; v1 serves completed **daily** bars.
 - The NSE trading-**holiday calendar** is deferred; the weekend roll is naive.
 - Symbol → instrument-key resolution is supplied explicitly; an **instrument master** in the
