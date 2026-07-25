@@ -5,12 +5,17 @@ how to take a strategy that already backtests and run it as a **paper session** 
 Upstox market data, on a live clock, with no real capital at risk. Live trading is the same
 procedure with `run_mode = "live"` and a funded account — read the safety notes first.
 
-> **Scope and honesty.** The Upstox HTTP endpoints, JSON field names, and OAuth flow used by
-> `UpstoxHttpTransport` and `UpstoxMarketData` are **not yet verified against the live Upstox
-> API** (ADR-0006). Everything is unit-tested behind an injectable HTTP-client seam with
-> canned responses, but the concrete wire shapes must be confirmed against Upstox's current v2
-> documentation before a real session is trusted. Treat the first live-data run as a
-> verification exercise, not a trusted execution.
+> **Scope and honesty.** The **market-data read path** (`UpstoxMarketData`: historical daily
+> candles) has now been cross-checked against the official Upstox v2 SDK **and live-verified**
+> against the venue (`scripts/verify_upstox.py`, stage 1) — see the ADR-0006 addendum. Three
+> real bugs were found and fixed in the process (a Cloudflare User-Agent block, a day-interval
+> range cap requiring windowed fetches, and `tradingsymbol`/`exchange_timestamp` field
+> mismatches). The **order-placement, account, and OAuth token-exchange paths**
+> (`UpstoxHttpTransport.place_order` / `poll_fills` / `positions` and the token flow) remain
+> **field-checked against the SDK but not yet live-verified** — they require a funded
+> credential. Treat the first live *order* run as a verification exercise, not a trusted
+> execution, and use `scripts/verify_upstox.py --check-account` (read-only) before
+> `--place-test-order`.
 
 ---
 

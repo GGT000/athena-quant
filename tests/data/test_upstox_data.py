@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -46,8 +46,13 @@ def _candles_response(rows: Sequence[Sequence[object]]) -> HttpResponse:
 
 
 def _feed(outcome: HttpResponse | Exception) -> UpstoxMarketData:
+    # A bounded history_start keeps a single fetch window for the 2024 fixtures, so these
+    # tests exercise the mapping without the multi-window chunking (covered separately).
     return UpstoxMarketData(
-        _FakeHttpClient(outcome), {_ACME: _ACME_KEY}, access_token="day-token"
+        _FakeHttpClient(outcome),
+        {_ACME: _ACME_KEY},
+        access_token="day-token",
+        history_start=date(2024, 1, 1),
     )
 
 
@@ -179,3 +184,69 @@ def test_naive_as_of_is_rejected() -> None:
     feed = _feed(_candles_response(_CANDLES))
     with pytest.raises(ContractViolation):
         feed.history_as_of(_ACME, datetime(2024, 3, 6))  # intentionally naive
+
+
+class _WindowingHttpClient:
+    """A fake venue returning only the canned candles inside each request's date window.
+
+    Mirrors how the live day endpoint answers a bounded query: the adapter splits a wide span
+    into windows, and each response carries only the sessions in that window — so concatenation
+    yields no duplicates and the chunking is exercised realistically.
+    """
+
+    def __init__(self, rows: Sequence[Sequence[object]]) -> None:
+        self._rows = rows
+        self.requests: list[HttpRequest] = []
+
+    def send(self, request: HttpRequest) -> HttpResponse:
+        self.requests.append(request)
+        # The path ends in .../day/{to_date}/{from_date}.
+        segments = request.url.split("?")[0].split("/")
+        to_date = date.fromisoformat(segments[-2])
+        from_date = date.fromisoformat(segments[-1])
+        in_window = [
+            row
+            for row in self._rows
+            if from_date <= date.fromisoformat(str(row[0])[:10]) <= to_date
+        ]
+        payload = {"status": "success", "data": {"candles": list(in_window)}}
+        return HttpResponse(status=200, body=json.dumps(payload).encode("utf-8"))
+
+
+def test_a_wide_history_span_is_fetched_in_windows_and_concatenated() -> None:
+    # Two sessions almost three years apart force the span past the ~1-year venue cap, so the
+    # adapter must issue several windowed requests and stitch them back together in order.
+    rows = [
+        ["2021-06-01T00:00:00+05:30", 10, 11, 9, 10, 100],
+        ["2024-03-04T00:00:00+05:30", 100, 103, 99, 102, 1500],
+    ]
+    client = _WindowingHttpClient(rows)
+    feed = UpstoxMarketData(
+        client,
+        {_ACME: _ACME_KEY},
+        access_token="day-token",
+        history_start=date(2020, 1, 1),
+    )
+
+    bars = feed.history_as_of(_ACME, datetime(2024, 3, 6, tzinfo=_IST))
+
+    assert len(client.requests) > 1  # the span was split, not sent as one rejected request
+    assert [bar.session.isoformat() for bar in bars] == ["2021-06-01", "2024-03-04"]
+
+
+def test_each_history_window_stays_within_the_venue_day_range_cap() -> None:
+    client = _WindowingHttpClient([])
+    feed = UpstoxMarketData(
+        client,
+        {_ACME: _ACME_KEY},
+        access_token="day-token",
+        history_start=date(2015, 1, 1),
+    )
+
+    feed.history_as_of(_ACME, datetime(2024, 3, 6, tzinfo=_IST))
+
+    for request in client.requests:
+        segments = request.url.split("?")[0].split("/")
+        to_date = date.fromisoformat(segments[-2])
+        from_date = date.fromisoformat(segments[-1])
+        assert (to_date - from_date) <= timedelta(days=300)

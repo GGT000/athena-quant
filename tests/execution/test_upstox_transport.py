@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -135,12 +135,33 @@ def test_poll_fills_maps_trades_to_venue_fills() -> None:
     assert venue_fill.fill.fill_time == datetime.fromtimestamp(1_709_286_600, tz=UTC)
 
 
+def test_poll_fills_parses_a_string_exchange_timestamp_as_ist() -> None:
+    trades = {
+        "data": [
+            {
+                "order_id": "OID-3",
+                "instrument_token": _ACME_KEY,
+                "transaction_type": "BUY",
+                "quantity": 2,
+                "average_price": "100",
+                "exchange_timestamp": "2024-03-01 14:30:00",
+            }
+        ]
+    }
+    transport, _ = _transport([_json_response(200, trades)])
+    fills = transport.poll_fills(_AS_OF)
+    # A naive IST wall-clock string is anchored to +05:30, not silently dropped to the poll time.
+    assert fills[0].fill.fill_time == datetime(
+        2024, 3, 1, 14, 30, tzinfo=timezone(timedelta(hours=5, minutes=30))
+    )
+
+
 def test_poll_fills_falls_back_to_as_of_when_timestamp_absent() -> None:
     trades = {
         "data": [
             {
                 "order_id": "OID-2",
-                "trading_symbol": "ACME",
+                "tradingsymbol": "ACME",
                 "transaction_type": "SELL",
                 "quantity": 3,
                 "average_price": "99.5",
@@ -157,7 +178,7 @@ def test_positions_skips_flat_holdings_and_resolves_symbols() -> None:
     payload = {
         "data": [
             {"instrument_token": _ACME_KEY, "quantity": 10},
-            {"trading_symbol": "BETA", "quantity": 0},
+            {"tradingsymbol": "BETA", "quantity": 0},
         ]
     }
     transport, _ = _transport([_json_response(200, payload)])
@@ -165,6 +186,17 @@ def test_positions_skips_flat_holdings_and_resolves_symbols() -> None:
     positions = transport.positions()
 
     assert positions == {_ACME: 10}
+
+
+def test_positions_resolve_a_held_row_by_tradingsymbol_when_no_token_is_injected() -> None:
+    # A position in an instrument whose key was never injected still resolves through the
+    # venue's ``tradingsymbol`` field (the fixed fallback), not silently dropped.
+    payload = {"data": [{"tradingsymbol": "BETA", "quantity": 4}]}
+    transport, _ = _transport([_json_response(200, payload)])
+
+    positions = transport.positions()
+
+    assert positions == {Symbol(value="BETA"): 4}
 
 
 def test_refresh_token_exchanges_the_authorization_code() -> None:

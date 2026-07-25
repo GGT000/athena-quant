@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import urllib.request
 from collections.abc import Mapping, Sequence
 
 import pytest
 
 from athena.foundation.net.http import (
+    DEFAULT_USER_AGENT,
     HttpClient,
     HttpError,
     HttpMethod,
     HttpRequest,
     HttpResponse,
+    UrllibHttpClient,
 )
 
 
@@ -114,3 +117,58 @@ def test_client_raises_http_error_only_for_a_transport_failure() -> None:
     client = FakeHttpClient([HttpError("connection refused")])
     with pytest.raises(HttpError):
         client.send(HttpRequest(method=HttpMethod.GET, url="u"))
+
+
+class _CapturingResponse:
+    """A minimal stand-in for a urllib response usable as a context manager."""
+
+    status = 200
+    headers: Mapping[str, str] = {}
+
+    def read(self) -> bytes:
+        return b"{}"
+
+    def __enter__(self) -> _CapturingResponse:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
+def _capture_sent_request(
+    monkeypatch: pytest.MonkeyPatch, request: HttpRequest
+) -> urllib.request.Request:
+    captured: dict[str, urllib.request.Request] = {}
+
+    def fake_urlopen(req: urllib.request.Request, timeout: float) -> _CapturingResponse:
+        captured["request"] = req
+        return _CapturingResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    UrllibHttpClient().send(request)
+    return captured["request"]
+
+
+def test_urllib_client_sets_a_product_user_agent_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # urllib's stock agent is blocked by Upstox's CDN (Cloudflare 1010); the client must send
+    # an explicit product agent so a live call reaches the venue at all (ADR-0006).
+    sent = _capture_sent_request(
+        monkeypatch, HttpRequest(method=HttpMethod.GET, url="https://example.test/x")
+    )
+    assert sent.get_header("User-agent") == DEFAULT_USER_AGENT
+
+
+def test_urllib_client_preserves_a_caller_supplied_user_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = _capture_sent_request(
+        monkeypatch,
+        HttpRequest(
+            method=HttpMethod.GET,
+            url="https://example.test/x",
+            headers={"User-Agent": "custom/9.9"},
+        ),
+    )
+    assert sent.get_header("User-agent") == "custom/9.9"

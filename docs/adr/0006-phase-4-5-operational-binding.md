@@ -141,3 +141,31 @@ invariant; they are the concrete operational realisation of the deferred binding
   stays adapter-specific: the bootstrap invokes it pre-market for an Upstox broker,
   while `preflight()`'s neutral `positions()` probe remains the mode-agnostic safety
   net (a stale token surfaces as `BrokerAuthError`).
+
+## Addendum — live wire-format verification (market-data path verified)
+
+The market-data read path was cross-checked against the official Upstox v2 Python SDK and
+then exercised against the live venue (`scripts/verify_upstox.py`, stage 1). The following
+was confirmed and three genuine bugs were fixed:
+
+- **Endpoint/envelope/candle layout confirmed live.** `GET
+  /v2/historical-candle/{key}/day/{to}/{from}` returns `{"status":"success","data":
+  {"candles":[...]}}`; each candle row is `[ISO-8601 timestamp, O, H, L, C, volume, OI]`
+  (7 fields; the adapter reads 0-5, ignores OI). Timestamps carry `+05:30`. Historical
+  candles need **no** authorization.
+- **Bug 1 - Cloudflare User-Agent block.** `api.upstox.com` sits behind Cloudflare, which
+  rejects Python's default `Python-urllib/x` UA with `403 Error 1010`. `UrllibHttpClient`
+  now sends an honest product UA (`athena-quant/x`) unless the caller sets one. This
+  blocked *all* live calls, data and orders.
+- **Bug 2 - day-interval range cap.** The `day` interval rejects spans wider than ~1 year
+  (`400 UDAPI1148`). `UpstoxMarketData` now fetches in `<=300`-day windows and concatenates;
+  windows are non-overlapping so the duplicate guard stays meaningful.
+- **Bug 3 - field-name/timestamp mismatches.** Position/trade rows use `tradingsymbol`
+  (one word), and `exchange_timestamp` is an ISO-8601 string, not epoch-millis — both fixed
+  in `upstox_transport.py`.
+
+Still deferred (never live-exercised): the **order-placement and account** paths
+(`place_order`, `poll_fills`, `positions`) and the **OAuth token-exchange** flow. These were
+cross-checked field-by-field against the SDK but require a funded credential to confirm.
+`scripts/verify_upstox.py` gates them behind `--check-account` (read-only) and
+`--place-test-order --i-understand-this-places-a-real-order`.

@@ -42,6 +42,13 @@ from athena.foundation.core.errors import AthenaError
 #: which an adapter classifies as a fail-safe ``UNAVAILABLE`` broker failure (ADR-0005).
 DEFAULT_TIMEOUT_SECONDS = 10.0
 
+#: Default ``User-Agent`` for :class:`UrllibHttpClient`. ``urllib``'s stock agent
+#: (``Python-urllib/3.x``) is blocked by Upstox's CDN — Cloudflare returns a ``403`` "Error
+#: 1010: Access denied" on that signature, which would fail *every* live venue call before it
+#: reached Upstox (verified against the live host, ADR-0006). An explicit, honest product
+#: agent passes; the venue does not require a browser agent, so no user-agent spoofing is done.
+DEFAULT_USER_AGENT = "athena-quant/0.1.0"
+
 
 class HttpError(AthenaError):
     """A transport-level HTTP failure: the request never produced a response.
@@ -161,10 +168,16 @@ class UrllibHttpClient:
         self._timeout = timeout
 
     def send(self, request: HttpRequest) -> HttpResponse:
+        headers = dict(request.headers)
+        # urllib's default User-Agent is blocked by Upstox's CDN (Cloudflare 1010), so set an
+        # explicit product agent unless the caller already chose one (case-insensitive). This
+        # is the difference between every live call 403-ing and reaching the venue (ADR-0006).
+        if not any(name.lower() == "user-agent" for name in headers):
+            headers["User-Agent"] = DEFAULT_USER_AGENT
         urllib_request = urllib.request.Request(
             url=request.full_url(),
             data=request.body,
-            headers=dict(request.headers),
+            headers=headers,
             method=request.method.value,
         )
         try:

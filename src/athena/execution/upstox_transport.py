@@ -37,7 +37,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
@@ -66,6 +66,10 @@ _POSITIONS_PATH = "/portfolio/short-term-positions"
 
 # The Upstox product code for compulsory-delivery equity settlement (doc 03 §8, v1 segment).
 _DELIVERY_PRODUCT = "D"
+
+#: NSE trades report an ``exchange_timestamp`` as an IST wall-clock string; a naive value is
+#: anchored to this zone so a fill time is unambiguous across machines.
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,11 +244,13 @@ class UpstoxHttpTransport:
 
     def _resolve_symbol(self, row: Mapping[str, object]) -> Symbol:
         # Prefer the instrument token (reverse-mapped through the injected keys); fall back
-        # to a trading symbol the venue reports. One of the two must be present.
+        # to the trading symbol the venue reports. Upstox names this field ``tradingsymbol``
+        # (one word) on trade and position rows (verified against the Upstox v2 SDK models).
+        # One of the two must be present.
         token = row.get("instrument_token")
         if isinstance(token, str) and token in self._symbol_by_key:
             return self._symbol_by_key[token]
-        trading_symbol = row.get("trading_symbol")
+        trading_symbol = row.get("tradingsymbol")
         if isinstance(trading_symbol, str) and trading_symbol.strip():
             return Symbol(value=trading_symbol)
         raise TransportError(None, "venue row has no resolvable instrument identity")
@@ -379,12 +385,28 @@ def _order_side(transaction_type: str) -> OrderSide:
 
 
 def _fill_time(trade: Mapping[str, object], as_of: datetime) -> datetime:
-    # Upstox reports an exchange timestamp in epoch milliseconds; when absent or
-    # unparseable, fall back to the poll instant so a fill always carries a time.
+    # Upstox v2 reports a trade's exchange_timestamp as an IST wall-clock string
+    # (e.g. "2024-03-01 14:30:00"); some venue endpoints have historically used epoch
+    # milliseconds. Accept both, and when the value is absent or unparseable fall back to the
+    # poll instant so a fill always carries a time. The exact live string format is unverified
+    # against the venue (ADR-0006); the ISO/epoch parse is defensive, never fabricating a time.
     raw = trade.get("exchange_timestamp")
-    if isinstance(raw, int) and not isinstance(raw, bool):
+    if isinstance(raw, bool):
+        return as_of
+    if isinstance(raw, int):
         return datetime.fromtimestamp(raw / 1000, tz=UTC)
+    if isinstance(raw, str) and raw.strip():
+        return _parse_exchange_timestamp(raw.strip(), as_of)
     return as_of
+
+
+def _parse_exchange_timestamp(raw: str, as_of: datetime) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return as_of
+    # A naive venue timestamp is IST wall-clock; anchor it so the fill time is unambiguous.
+    return parsed.replace(tzinfo=_IST) if parsed.tzinfo is None else parsed
 
 
 def _urlencode_form(form: Mapping[str, object]) -> str:

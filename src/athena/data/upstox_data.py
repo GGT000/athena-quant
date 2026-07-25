@@ -60,6 +60,15 @@ _DEFAULT_HISTORY_START = date(2000, 1, 1)
 #: plus a holiday. The filter then selects the first session that opens strictly after.
 _NEXT_SESSION_LOOKAHEAD_DAYS = 10
 
+#: Upstox's day-interval history endpoint rejects a date range wider than roughly one year
+#: (error ``UDAPI1148`` "Invalid date range"), so a longer span is fetched in windows no
+#: wider than this and concatenated. Held conservatively below a calendar year to stay clear
+#: of the exact boundary, which the venue does not publish precisely. Verified against the
+#: live endpoint (ADR-0006): a 26-year single request 400s; a 300-day request succeeds. A
+#: caller that wants few round-trips per query should bound ``history_start`` accordingly,
+#: since a very old start means many windows.
+_MAX_DAY_CANDLE_WINDOW = timedelta(days=300)
+
 
 class UpstoxMarketData:
     """A live :class:`~athena.data.market_data.MarketDataPort` backed by Upstox daily candles.
@@ -118,8 +127,13 @@ class UpstoxMarketData:
         instrument_key = self._instrument_keys.get(symbol)
         if instrument_key is None:
             raise DataError(f"no Upstox instrument key configured for {symbol.value}")
-        payload = self._get_candles(instrument_key, from_date, to_date)
-        candles = _candles(payload)
+        # A day-interval range wider than ~1 year is rejected by the venue (UDAPI1148), so the
+        # span is fetched in <=_MAX_DAY_CANDLE_WINDOW windows and concatenated. Windows are
+        # non-overlapping, so no bar is fetched twice and the duplicate guard stays meaningful.
+        candles: list[object] = []
+        for window_from, window_to in _day_windows(from_date, to_date):
+            payload = self._get_candles(instrument_key, window_from, window_to)
+            candles.extend(_candles(payload))
         bars = [self._bar_from_candle(symbol, candle) for candle in candles]
         bars.sort(key=lambda bar: bar.session)
         _reject_duplicate_sessions(bars, symbol)
@@ -173,6 +187,21 @@ class UpstoxMarketData:
 
 
 # --- Module-level parsing helpers (DataError on a malformed payload) -------
+def _day_windows(from_date: date, to_date: date) -> list[tuple[date, date]]:
+    """Split ``[from_date, to_date]`` into inclusive, non-overlapping windows, oldest first.
+
+    Each window is at most :data:`_MAX_DAY_CANDLE_WINDOW` wide so the venue's day-interval
+    range cap is never exceeded. An empty list when ``from_date`` is after ``to_date``.
+    """
+    windows: list[tuple[date, date]] = []
+    start = from_date
+    while start <= to_date:
+        end = min(start + _MAX_DAY_CANDLE_WINDOW, to_date)
+        windows.append((start, end))
+        start = end + timedelta(days=1)
+    return windows
+
+
 def _require_aware(moment: datetime, argument: str) -> None:
     if moment.tzinfo is None or moment.tzinfo.utcoffset(moment) is None:
         raise ContractViolation(f"{argument} must be timezone-aware")
