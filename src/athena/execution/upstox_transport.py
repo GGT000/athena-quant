@@ -182,12 +182,17 @@ class UpstoxHttpTransport:
         """
         return self._access_token
 
-    def place_order(self, order: Order, submitted_at: datetime) -> str:
+    def place_order(self, order: Order, submitted_at: datetime, *, is_amo: bool = False) -> str:
         """Place a plain market order that realises the target and return its venue id.
 
         The v1 order type is a market order (ADR-0005); ``submitted_at`` is accepted for the
         contract's sake but Upstox timestamps the order itself. An unknown instrument (no
         injected key) is a ``REJECTED`` failure — the order cannot be addressed to the venue.
+
+        ``is_amo`` marks the order as an after-market order: placed outside trading hours it is
+        queued by the venue and submitted at the next session's open, rather than rejected for
+        being off-hours. It defaults to ``False`` so the normal in-session live path is
+        unchanged; only an explicit off-hours placement (e.g. a verification run) sets it.
         """
         instrument_key = self._instrument_keys.get(order.symbol)
         if instrument_key is None:
@@ -205,7 +210,7 @@ class UpstoxHttpTransport:
             "transaction_type": "BUY" if order.side is OrderSide.BUY else "SELL",
             "disclosed_quantity": 0,
             "trigger_price": 0,
-            "is_amo": False,
+            "is_amo": is_amo,
         }
         payload = self._request(HttpMethod.POST, _PLACE_ORDER_PATH, json_body=body)
         data = _mapping_field(payload, "data")

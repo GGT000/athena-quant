@@ -22,7 +22,8 @@ Stages (each opt-in beyond the first):
   3. --place-test-order SYMBOL QTY (PLACES A REAL ORDER, needs a funded account and both
      --i-understand-this-places-a-real-order and a token): submit one market order and poll
      the day's trades back. This is the only stage that commits capital; it is guarded so it
-     can never fire by accident.
+     can never fire by accident. Add --amo to place it as an after-market order (queued for the
+     next session's open) so the order path can be exercised while the market is closed.
 
 The access token is read from the environment (``UPSTOX_ACCESS_TOKEN``), never a command-line
 argument, so it does not leak into shell history or process listings. Instrument keys are not
@@ -148,17 +149,29 @@ def verify_account(symbol: Symbol, instrument_key: str, base_url: str) -> None:
 
 
 def place_test_order(
-    symbol: Symbol, instrument_key: str, base_url: str, side: OrderSide, quantity: int
+    symbol: Symbol,
+    instrument_key: str,
+    base_url: str,
+    side: OrderSide,
+    quantity: int,
+    is_amo: bool,
 ) -> None:
+    order_kind = "after-market (AMO)" if is_amo else "market"
     print(
-        f"[3/*] order: placing a REAL {side.name} market order for {quantity} "
+        f"[3/*] order: placing a REAL {side.name} {order_kind} order for {quantity} "
         f"{symbol.value} -- this commits capital"
     )
     transport = _transport(instrument_key, symbol, base_url)
     order = Order(symbol=symbol, side=side, quantity=quantity)
     now = datetime.now(tz=UTC)
-    order_id = transport.place_order(order, now)
+    order_id = transport.place_order(order, now, is_amo=is_amo)
     print(f"  OK: venue accepted the order; order_id={order_id}")
+    if is_amo:
+        print(
+            "  NOTE: this is an after-market order. The venue queues it and submits it at the "
+            "next session's open; it will show in the Upstox order book as a pending AMO now "
+            "and fill after the market opens. No fill is expected until then."
+        )
     fills = transport.poll_fills(now)
     matched = [venue_fill for venue_fill in fills if venue_fill.order_id == order_id]
     if not matched:
@@ -214,6 +227,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         "--quantity", type=int, default=1, help="quantity for the test order"
     )
     parser.add_argument(
+        "--amo",
+        action="store_true",
+        help="place stage 3 as an after-market order (queued for the next session's open); "
+        "use this to test the order path while the market is closed",
+    )
+    parser.add_argument(
         "--i-understand-this-places-a-real-order",
         action="store_true",
         help="required acknowledgement to arm stage 3",
@@ -237,7 +256,9 @@ def main(argv: list[str]) -> int:
                     "This stage submits a REAL order and commits capital."
                 )
             side = OrderSide.BUY if args.side == "buy" else OrderSide.SELL
-            place_test_order(symbol, args.instrument_key, args.base_url, side, args.quantity)
+            place_test_order(
+                symbol, args.instrument_key, args.base_url, side, args.quantity, args.amo
+            )
     except AthenaError as exc:
         _fail(f"venue call failed ({type(exc).__name__}): {exc}")
     print("DONE: all requested stages passed.")

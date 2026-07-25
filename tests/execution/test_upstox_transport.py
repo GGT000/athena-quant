@@ -98,6 +98,42 @@ def test_place_order_maps_body_and_returns_venue_order_id() -> None:
     assert sent["transaction_type"] == "BUY"
     assert sent["quantity"] == 7
     assert sent["order_type"] == "MARKET"
+    assert sent["is_amo"] is False
+
+
+def test_place_order_defaults_to_a_regular_in_session_order() -> None:
+    transport, client = _transport(
+        [_json_response(200, {"status": "success", "data": {"order_id": "OID-2"}})]
+    )
+    order = Order(symbol=_ACME, side=OrderSide.BUY, quantity=1)
+
+    transport.place_order(order, _AS_OF)
+
+    body = client.requests[0].body
+    assert body is not None
+    sent = json.loads(body)
+    # Without an explicit AMO request the order is a normal in-session order; is_amo stays False
+    # so the standard live path is unchanged by the after-market capability.
+    assert sent["is_amo"] is False
+
+
+def test_place_order_marks_an_after_market_order_when_requested() -> None:
+    transport, client = _transport(
+        [_json_response(200, {"status": "success", "data": {"order_id": "OID-3"}})]
+    )
+    order = Order(symbol=_ACME, side=OrderSide.BUY, quantity=1)
+
+    order_id = transport.place_order(order, _AS_OF, is_amo=True)
+
+    assert order_id == "OID-3"
+    body = client.requests[0].body
+    assert body is not None
+    sent = json.loads(body)
+    # An after-market order is otherwise identical to a regular market order; only is_amo flips,
+    # so the venue queues it for the next session's open instead of rejecting it off-hours.
+    assert sent["is_amo"] is True
+    assert sent["order_type"] == "MARKET"
+    assert sent["transaction_type"] == "BUY"
 
 
 def test_place_order_for_an_unknown_instrument_is_rejected() -> None:
