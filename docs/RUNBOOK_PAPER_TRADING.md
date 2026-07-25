@@ -52,8 +52,9 @@ Nothing in the core knows whether it is backtesting, papering, or trading live.
    master; for now they are provided explicitly.
 3. **The day's access token.** Upstox v2 uses a daily browser login: you log in, receive a
    short-lived `authorization_code`, and exchange it for an `access_token` valid until the
-   next pre-market cutoff (~03:30 IST). The v1 operator flow is to obtain the day's token
-   out-of-band and export it to the environment (step 4).
+   next pre-market cutoff (~03:30 IST). Athena automates all of this except the browser login
+   itself (which needs your Upstox username/password/PIN/TOTP and is deliberately never seen or
+   stored by Athena) — see §4.
 
 ---
 
@@ -79,20 +80,48 @@ Notes:
 
 ---
 
-## 4. Acquiring and exporting the day's token
+## 4. Acquiring the day's token (automated login)
 
-Each trading morning, before the session starts:
+Athena ships a one-command login helper that collapses the daily ritual to a single browser
+login. It is the recommended path.
 
-1. Complete the Upstox browser login and obtain the day's `access_token`.
-2. Export it under the environment-variable name your config references:
+**One-time setup.** Put your app credentials in the git-ignored secrets folder:
 
-   ```powershell
-   $env:UPSTOX_ACCESS_TOKEN = "the-days-access-token"
-   ```
+```powershell
+Copy-Item .secrets/upstox_credentials.template.json .secrets/upstox_credentials.json
+# then edit .secrets/upstox_credentials.json and fill in api_key / api_secret / redirect_uri
+```
 
-The token is read once at startup by the `EnvSecretResolver`. If it is missing or empty, the
-bootstrap **fails fast** with a `ConfigurationError` before any part of the system is
-constructed — a missing credential can never lead to a half-started session.
+(Or export `UPSTOX_API_KEY` / `UPSTOX_API_SECRET` / `UPSTOX_REDIRECT_URI` instead — the helper
+reads the environment first, then the file.)
+
+**Each trading morning.** Run:
+
+```powershell
+uv run python scripts/upstox_login.py
+```
+
+It prints an Upstox login URL. Open it in a browser, log in (username + password + PIN/TOTP),
+and Upstox redirects you to your `redirect_uri` with a `?code=...` parameter. Paste that full
+redirect URL (or just the code) back into the prompt. The helper exchanges the code for the
+day's access token and caches it — with its expiry — to `.secrets/upstox_token.json` (git
+-ignored). The verification script and a live session read that cache automatically; you do not
+need to export anything.
+
+Only the browser login is manual; the code exchange, expiry tracking, caching, and later
+loading are all automated. The `.secrets/` folder is git-ignored (except its README and
+`*.template.json`), so no credential or token ever reaches the repository.
+
+**Manual override.** For a quick test you can still set the token in the environment directly;
+it takes precedence over the cache:
+
+```powershell
+$env:UPSTOX_ACCESS_TOKEN = "the-days-access-token"
+```
+
+The token is read once at startup. If it is missing or expired, the login helper and the
+verification/bootstrap paths **fail fast** with a `ConfigurationError` naming the exact command
+to run — a missing or stale credential can never lead to a half-started session.
 
 ---
 

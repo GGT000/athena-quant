@@ -42,24 +42,45 @@ import argparse
 import os
 import sys
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 from athena.data.upstox_data import UpstoxMarketData
 from athena.execution.broker import Order
 from athena.execution.primitives import OrderSide
+from athena.execution.upstox_auth import FileTokenStore, load_valid_token
 from athena.execution.upstox_transport import UpstoxCredentials, UpstoxHttpTransport
 from athena.foundation.core.errors import AthenaError
 from athena.foundation.core.identifiers import Symbol
 from athena.foundation.net.http import UrllibHttpClient
 
 _TOKEN_ENV = "UPSTOX_ACCESS_TOKEN"
+_TOKEN_FILE = Path(__file__).resolve().parent.parent / ".secrets" / "upstox_token.json"
+
+
+def _read_token() -> str:
+    """Resolve the day's token: the cached login file first, then the env var override.
+
+    The cached file is what ``scripts/upstox_login.py`` writes, so the common path needs no
+    environment setup. ``UPSTOX_ACCESS_TOKEN`` still works as an explicit override for a quick
+    manual test. Returns an empty string when neither is present (the caller decides if that is
+    fatal -- market data needs no token, the account/order stages do).
+    """
+    env_token = os.environ.get(_TOKEN_ENV, "").strip()
+    if env_token:
+        return env_token
+    try:
+        return load_valid_token(FileTokenStore(_TOKEN_FILE), now=datetime.now(tz=UTC))
+    except AthenaError:
+        return ""
 
 
 def _require_token() -> str:
-    token = os.environ.get(_TOKEN_ENV, "").strip()
+    token = _read_token()
     if not token:
         _fail(
-            f"no access token: set {_TOKEN_ENV} to the day's Upstox token before running "
-            "this stage (see docs/RUNBOOK_PAPER_TRADING.md section 2)."
+            f"no valid access token: run 'uv run python scripts/upstox_login.py' to obtain one, "
+            f"or set {_TOKEN_ENV} to the day's Upstox token (see docs/RUNBOOK_PAPER_TRADING.md "
+            "section 2)."
         )
     return token
 
@@ -73,7 +94,7 @@ def verify_market_data(
     symbol: Symbol, instrument_key: str, base_url: str, bars: int, history_days: int
 ) -> None:
     print(f"[1/*] market-data: fetching daily candles for {symbol.value} ({instrument_key})")
-    token = os.environ.get(_TOKEN_ENV, "").strip()
+    token = _read_token()
     feed = UpstoxMarketData(
         UrllibHttpClient(),
         {symbol: instrument_key},

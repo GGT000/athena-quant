@@ -171,6 +171,17 @@ class UpstoxHttpTransport:
         token = _string_field(payload, "access_token")
         self._access_token = token
 
+    @property
+    def access_token(self) -> str | None:
+        """The current access token, or ``None`` before one is provided or exchanged.
+
+        Read-only: a token is set at construction (a pre-obtained token) or by
+        :meth:`refresh_token` (a code exchange). Exposed so the token-automation layer
+        (:mod:`athena.execution.upstox_auth`) can read the freshly exchanged token to cache
+        it, without reaching into private state.
+        """
+        return self._access_token
+
     def place_order(self, order: Order, submitted_at: datetime) -> str:
         """Place a plain market order that realises the target and return its venue id.
 

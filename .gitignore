@@ -108,3 +108,9 @@ Thumbs.db
 /data/raw/
 /data/processed/
 /data/external/
+
+# Local secrets — Upstox credentials and cached daily token. NEVER commit these.
+# Ignore the folder contents (not the folder itself) so the README + templates can be kept.
+/.secrets/*
+!/.secrets/README.md
+!/.secrets/*.template.json
