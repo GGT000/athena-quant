@@ -1,0 +1,16 @@
+# Paper-trading session configuration (doc 09 s4.2, ADR-0006).
+#
+# A paper run observes the SAME live Upstox market-data feed as a live run, under a live clock,
+# but wires a PaperBroker: it commits NO real capital and places NO order on the exchange. It
+# carries the identical decide-on-close / fill-at-next-open mechanics a backtest does.
+#
+# This file holds NO secrets. `broker_credentials` is a *reference* (a name) that the running
+# process resolves to the day's Upstox access token out-of-band -- from the environment variable
+# UPSTOX_ACCESS_TOKEN, or, as scripts/paper_trade.py does, from the git-ignored token cache the
+# daily login writes. The token itself is never stored in the repository.
+
+run_mode = "paper"
+environment = "paper-desk"
+
+[secret_refs]
+broker_credentials = "UPSTOX_ACCESS_TOKEN"

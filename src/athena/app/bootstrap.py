@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from athena.app.session import (
     DailyAfterCloseSchedule,
@@ -107,6 +108,14 @@ class UpstoxLiveWiring:
     strategy: Strategy | None = None
     strategies: Mapping[StrategyId, Strategy] | None = None
     base_url: str = _UPSTOX_BASE_URL
+    history_start: date | None = None
+    """Optional lower bound on the candle history fetched from the venue.
+
+    The live feed otherwise reaches back to its own default epoch, fetching many yearly windows
+    per tick. A daily-rebalance run only needs enough trailing history to price the book and
+    feed the strategy's longest lookback, so bounding this keeps a paper/live tick cheap. Left
+    ``None`` the feed's default applies; it never affects correctness, only how many candle
+    windows are requested."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +129,27 @@ class UpstoxSession:
 
     runner: SessionRunner
     application: Application
+
+
+def _build_market_data(
+    client: HttpClient, wiring: UpstoxLiveWiring, access_token: str
+) -> UpstoxMarketData:
+    # history_start is threaded only when supplied so the feed's own default remains the single
+    # source of the default epoch; passing None here would override that default with a null.
+    if wiring.history_start is None:
+        return UpstoxMarketData(
+            client,
+            wiring.instrument_keys,
+            access_token=access_token,
+            base_url=wiring.base_url,
+        )
+    return UpstoxMarketData(
+        client,
+        wiring.instrument_keys,
+        access_token=access_token,
+        base_url=wiring.base_url,
+        history_start=wiring.history_start,
+    )
 
 
 def build_upstox_session(
@@ -159,12 +189,7 @@ def build_upstox_session(
     access_token = resolver.resolve(config.secret_refs[BROKER_SECRET_REF])
 
     client = http_client if http_client is not None else UrllibHttpClient()
-    market_data = UpstoxMarketData(
-        client,
-        wiring.instrument_keys,
-        access_token=access_token,
-        base_url=wiring.base_url,
-    )
+    market_data = _build_market_data(client, wiring, access_token)
 
     # The broker is where paper and live genuinely diverge (doc 06 §5.3, ADR-0005). Both
     # observe the SAME live Upstox feed under a live clock; they differ only in what fills

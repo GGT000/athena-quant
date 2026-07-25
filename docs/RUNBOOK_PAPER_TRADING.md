@@ -175,6 +175,28 @@ Multi-strategy is a pure wiring change: pass `strategies={StrategyId("a"): ...}`
 `MultiStrategyPortfolioEngine` (with a `CapitalAllocation`) instead of the single `strategy`
 and `PortfolioEngine`. Nothing else changes.
 
+### 5a. Quick start — the ready-made runner
+
+For a bounded, on-demand run there is a ready-made script that wires exactly the example above
+(buy-and-hold INFY, sized against a configurable capital) and reads the day's token straight
+from the login cache:
+
+```bash
+uv run python scripts/upstox_login.py       # once per day — obtain the token
+uv run python scripts/paper_trade.py         # run one tick now, print the outcome
+uv run python scripts/paper_trade.py --capital 250000 --ticks 1
+```
+
+Unlike the daily-after-close cadence in the snippet above, this runner ticks **immediately** a
+bounded number of times (`--ticks`, default 1) so it can be exercised on demand rather than
+waiting for the next NSE close. It commits no real capital and places nothing on the exchange.
+
+A run after the close routes an order that stays **pending** — the tick report shows the order
+was *submitted* to the paper broker, not that it filled. That is correct: a daily strategy
+decides on the last completed bar and fills at the **next** session's open (decide-on-close /
+fill-at-next-open, no lookahead), so a fill only appears once a fresh session bar exists. This
+is the same mechanic a backtest uses; it is not a failure.
+
 ---
 
 ## 6. Cadence — when ticks happen

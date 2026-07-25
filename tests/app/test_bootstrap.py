@@ -12,7 +12,7 @@ that raises if sent to, which the pre-obtained-token path never does.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -210,6 +210,48 @@ def test_assembly_touches_no_network() -> None:
         http_client=_ExplodingHttpClient(),
     )
     assert isinstance(session.runner, SessionRunner)
+
+
+# --- 8. history_start is threaded into the live feed when supplied (fetch-window bound) ---
+def _market_data_of(driver: object) -> object:
+    # The live feed the driver observes; reached through the one seam that holds it so the
+    # test can assert the bootstrap wired the caller's history bound into it.
+    return driver._market_data  # type: ignore[attr-defined]  # noqa: SLF001
+
+
+def test_history_start_is_threaded_into_the_feed_when_supplied() -> None:
+    bound = date(2024, 6, 1)
+    wiring = UpstoxLiveWiring(
+        instrument_keys=_INSTRUMENT_KEYS,
+        app_credentials=_app_credentials(),
+        portfolio=PortfolioEngine(capital=Decimal(200_000), constructor=WeightedConstructor()),
+        risk=RiskEngine(),
+        universe=[_SYM],
+        strategy=BuyAndHoldStrategy(symbol=_SYM),
+        history_start=bound,
+    )
+    session = build_upstox_session(
+        loader=_paper_config(),
+        wiring=wiring,
+        secret_resolver=_resolver(),
+        http_client=_ExplodingHttpClient(),
+    )
+    feed = _market_data_of(session.application.driver)
+    assert feed._history_start == bound  # type: ignore[attr-defined]  # noqa: SLF001
+
+
+def test_history_start_defaults_to_the_feed_default_when_omitted() -> None:
+    session = build_upstox_session(
+        loader=_paper_config(),
+        wiring=_single_wiring(),
+        secret_resolver=_resolver(),
+        http_client=_ExplodingHttpClient(),
+    )
+    feed = _market_data_of(session.application.driver)
+    # Omitting the bound leaves the feed's own default epoch in place (an early date), never a
+    # null that would break the fetch windows.
+    assert isinstance(feed._history_start, date)  # type: ignore[attr-defined]  # noqa: SLF001
+    assert feed._history_start < date(2024, 1, 1)  # type: ignore[attr-defined]  # noqa: SLF001
 
 
 # --- 7. A supplied schedule is honoured (cadence stays an injected wiring choice) ---
