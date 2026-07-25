@@ -85,9 +85,24 @@ class VersionedExecutionCosts(Protocol):
     def slippage_version(self) -> str: ...
 
 
+#: The single source of truth for the versions the recorder derives from wired components: each
+#: provenance key mapped to the accessor it is read from. The caller-supplied-key guard and the
+#: derivation logic below are both built from this map, so they cannot drift --- adding a new
+#: versioned accessor here updates both the guard and what gets recorded, with no second place to
+#: edit and no "which value wins?" ambiguity between a derived key and a caller-supplied one.
+_ALLOCATION_VERSION_ACCESSORS: Mapping[str, str] = {"allocation": "allocation_version"}
+_EXECUTION_VERSION_ACCESSORS: Mapping[str, str] = {
+    "cost_model": "cost_model_version",
+    "slippage": "slippage_version",
+}
+
 #: Component-version keys the recorder derives from the wired components; a caller supplying one
-#: is ambiguous (which value is authoritative?) and is refused.
-_DERIVED_KEYS = ("allocation", "cost_model", "slippage")
+#: is ambiguous (which value is authoritative?) and is refused. Built from the accessor maps above
+#: so it always matches exactly what the recorder derives.
+_DERIVED_KEYS: tuple[str, ...] = (
+    *_ALLOCATION_VERSION_ACCESSORS,
+    *_EXECUTION_VERSION_ACCESSORS,
+)
 
 
 class LiveRunRecorder:
@@ -122,6 +137,14 @@ class LiveRunRecorder:
     ) -> RunRecord:
         """Assemble and ledger the record for one completed live session.
 
+        ``portfolio`` and ``broker`` are typed ``object`` deliberately: the recorder consults only
+        their *structural* version accessors (:class:`VersionedAllocation` /
+        :class:`VersionedExecutionCosts`) and treats their absence as legitimate (a single-strategy
+        portfolio has no allocation policy; a real-venue broker has no in-process cost model), so it
+        accepts any wired component and simply records whichever versions are present. It never
+        errors on a component that lacks them --- absence is a real, honest case, indistinguishable
+        by design from a caller mistake, which is why the caller passes the components it wired.
+
         ``component_versions`` carries the versions only the caller knows (engine, strategy,
         features, risk); the recorder adds ``allocation``/``cost_model``/``slippage`` by reading
         the wired ``portfolio`` and ``broker`` when they expose them. Supplying a derived key is
@@ -137,10 +160,11 @@ class LiveRunRecorder:
                 )
         derived: dict[str, str] = {}
         if isinstance(portfolio, VersionedAllocation):
-            derived["allocation"] = portfolio.allocation_version
+            for key, accessor in _ALLOCATION_VERSION_ACCESSORS.items():
+                derived[key] = getattr(portfolio, accessor)
         if isinstance(broker, VersionedExecutionCosts):
-            derived["cost_model"] = broker.cost_model_version
-            derived["slippage"] = broker.slippage_version
+            for key, accessor in _EXECUTION_VERSION_ACCESSORS.items():
+                derived[key] = getattr(broker, accessor)
 
         code = CodeProvenance(component_versions={**supplied, **derived})
         outputs = RunOutputs(

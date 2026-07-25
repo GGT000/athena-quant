@@ -21,7 +21,6 @@ from athena.research.analytics import (
     AnalyticsEngine,
     MetricId,
     MetricRegistry,
-    RunSubstrate,
     TotalReturn,
 )
 from athena.research.experiment import (
@@ -39,6 +38,7 @@ from athena.research.lifecycle import LifecycleStage, ResearchEngine
 from athena.research.live_recording import LiveRunRecorder
 from athena.research.live_surveillance import (
     DivergenceBuilder,
+    LedgerLiveSubstrateResolver,
     LiveVsExpectedSurveillance,
     SurveillanceCycle,
 )
@@ -161,11 +161,13 @@ def test_the_full_phase5_loop_records_deploys_surveils_and_demotes() -> None:
             authorizing_run_id=_EXPECTED_RUN,
             stage="paper_trading",
             deployed_at=_EPOCH,
+            surveilled_metric=_TOTAL_RETURN,
         )
     )
 
-    # 4. Assemble the loop and run the automated cycle. The resolver returns the recorded live
-    #    run's substrate -- the app-layer wiring point, backed by the recorder's own output.
+    # 4. Assemble the loop and run the automated cycle. The resolver is the shipped, concrete
+    #    ledger-backed one, mapping the strategy to the live run the recorder itself produced --
+    #    the operational-layer wiring point, exercised, not stubbed.
     metric_registry = MetricRegistry()
     metric_registry.register(TotalReturn())
     producer = LiveVsExpectedSurveillance(
@@ -176,15 +178,11 @@ def test_the_full_phase5_loop_records_deploys_surveils_and_demotes() -> None:
             detector=DecayDetector(), engine=engine, knowledge=knowledge
         ),
     )
-
-    def resolve_live(strategy_id: StrategyId) -> RunSubstrate | None:
-        if strategy_id == _STRAT:
-            return ledger.get(_LIVE_RUN).outputs
-        return None
+    resolve_live = LedgerLiveSubstrateResolver(ledger, {_STRAT: _LIVE_RUN})
 
     report = SurveillanceCycle(
         knowledge=knowledge, producer=producer, resolve_live=resolve_live
-    ).run(metric_id=_TOTAL_RETURN, observed_at=_EPOCH + timedelta(days=30))
+    ).run(observed_at=_EPOCH + timedelta(days=30))
 
     # The loop measured a 40% shortfall (20% expected vs 12% live) over 21 samples -> degraded,
     # and the actor drove the recorded, reversible demotion one rung down the ladder.

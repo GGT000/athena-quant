@@ -129,8 +129,54 @@ are the concrete realisation of the deferred producer and its automation.
   substrates and fakes; no network, no wall clock.
 - **Harder / obligations:** only higher-is-better metrics are surveilled until the
   lower-is-better orientation extension is built; risk-metric decay is therefore not yet
-  automated. The `SurveillanceCycle` depends on an injected live-substrate resolver, so wiring
-  it to real recorded runs (via `LiveRunRecorder` output) is a composition step still to be
-  done at the operational layer. The `LiveRunRecorder` requires a truthful live
+  automated. The `LiveRunRecorder` requires a truthful live
   `DataProvenance` from the caller — it cannot manufacture one — which is the correct constraint
   but means the operator/bootstrap must supply the live data window and `as_of`.
+
+## Addendum: Phase 5 review resolutions
+
+The Phase 5 review raised six items beyond the deferred-by-design work above; five were
+implemented and one closed as a false positive. This addendum records the decisions so the
+main body's forward-looking language (which described some of these as later composition steps)
+is not read as still-open.
+
+- **Per-strategy surveilled metric (was: "single metric across the book").** The original
+  `SurveillanceCycle.run(metric_id, observed_at)` surveilled the whole deployed book under one
+  book-wide metric — a strategy validated on Sharpe could be judged on total return, exactly the
+  version-mismatch dishonesty the builder's structural parity was built to prevent.
+  `DeployedStrategyRecord` now carries the optional `surveilled_metric: MetricId` a strategy was
+  validated on, and `run` reads it per strategy (the `metric_id` parameter is dropped). A
+  deployment with no declared metric is skipped with `SkipReason.NO_SURVEILLED_METRIC` rather
+  than judged on a guessed one. This closes the "designed-for extension" note.
+- **Concrete live-substrate resolver (was: "a composition step still to be done").**
+  `LedgerLiveSubstrateResolver` ships: constructed with the ledger plus a
+  `Mapping[StrategyId, RunId]` of the most-recent live-tagged run per strategy, its `__call__`
+  returns that run's outputs (or `None`, an honest skip). This is the operational-layer wiring
+  the main body deferred; the integration test now drives the cycle through it instead of an
+  inline function.
+- **Expected-value caching.** `LiveVsExpectedSurveillance` computes the expected metric once per
+  `(run_id, metric_id)` and reuses it: the authorising run's outputs are immutable and the
+  metric is version-pinned, so recomputing every pass was pure waste in a loop designed to run
+  continuously. The cache lives in the coordinator; the `DivergenceBuilder` stays a pure
+  function (it now also accepts a precomputed `expected_value`, guarded so exactly one of the
+  substrate or the value is supplied and its `metric_id` matches).
+- **Liveness filter + structured skips.** The cycle now surveils only strategies still at a live
+  stage (via the engine's `stage_of`, not the deployment's stale stage snapshot); a
+  demoted/retired strategy is skipped with `SkipReason.NOT_LIVE_STAGE`. This also fixes a latent
+  crash: `DecaySurveillance.review` raises on a non-live hypothesis, so a retired deployment left
+  in the book would have aborted the whole pass. `SurveillanceCycleReport.skipped` now carries
+  `SkippedStrategy(strategy_id, reason)` records instead of bare ids.
+- **Outcome invariant made structural.** `SurveillanceOutcome` enforces in `__post_init__` that
+  `review is None` **iff** the assessment is not a `DivergenceObservation` — the "no review
+  because unassessable" vs "no review because healthy" distinction can no longer silently break
+  under a future refactor. The `LiveRunRecorder` derived-keys guard is likewise now built from
+  the version-accessor maps (single source of truth) rather than a hardcoded triple.
+- **Auth-header "bug" — closed as a false positive (second time).** The review re-flagged
+  `upstox_transport.py` and `upstox_data.py` as sending a literal `"******"` Authorization
+  header. Reading the raw bytes (measuring length and substring presence to defeat the
+  secret-masking display layer that renders `Bearer {token}` as `******`) confirms both files
+  send `f"Bearer {self._access_token}"` and no pinning test asserts the literal `"******"`. A
+  durable data-side pinning test (`test_request_carries_the_bearer_access_token_not_a_masked_literal`)
+  now asserts the header equals `"Bearer <token>"` so the artifact cannot be re-raised as a bug.
+
+Still deferred by design (unchanged): the lower-is-better metric orientation transform.

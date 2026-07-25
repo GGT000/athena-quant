@@ -22,6 +22,7 @@ from athena.research.analytics import (
     InMemorySubstrate,
     MetricId,
     MetricRegistry,
+    MetricValue,
     TotalReturn,
 )
 from athena.research.live_surveillance import (
@@ -137,6 +138,61 @@ def test_the_expected_baseline_gap_is_reported_first() -> None:
     )
     assert isinstance(assessment, UnassessableExpectation)
     assert assessment.side == "expected"
+
+
+def test_the_expected_metric_may_be_supplied_precomputed() -> None:
+    # The cached fast-path: an expected MetricValue computed once and passed back in yields the
+    # same observation as computing it from the substrate.
+    builder = _builder()
+    expected_value = builder.expected_metric_value(_TOTAL_RETURN, _substrate("100", "120"))
+    assessment = builder.build(
+        hypothesis_id=_HYP,
+        metric_id=_TOTAL_RETURN,
+        live=_substrate("100", "108"),
+        observed_at=_EPOCH,
+        expected_value=expected_value,
+    )
+    assert isinstance(assessment, DivergenceObservation)
+    assert assessment.expected == Decimal("0.20")
+    assert assessment.observed == Decimal("0.08")
+
+
+def test_a_precomputed_value_must_carry_the_requested_metric_id() -> None:
+    # Version parity is preserved on the cached path: a value computed under another metric id is
+    # refused, so the two operands can never silently be different versions.
+    builder = _builder()
+    other = MetricId(name="total_return", version="2.0")
+    wrong = MetricValue.of(other, Decimal("0.20"))
+    with pytest.raises(ContractViolation):
+        builder.build(
+            hypothesis_id=_HYP,
+            metric_id=_TOTAL_RETURN,
+            live=_substrate("100", "108"),
+            observed_at=_EPOCH,
+            expected_value=wrong,
+        )
+
+
+def test_build_requires_exactly_one_expectation_source() -> None:
+    builder = _builder()
+    # Neither expected substrate nor precomputed value -> misuse.
+    with pytest.raises(ContractViolation):
+        builder.build(
+            hypothesis_id=_HYP,
+            metric_id=_TOTAL_RETURN,
+            live=_substrate("100", "108"),
+            observed_at=_EPOCH,
+        )
+    # Both at once -> also a misuse (which is authoritative?).
+    with pytest.raises(ContractViolation):
+        builder.build(
+            hypothesis_id=_HYP,
+            metric_id=_TOTAL_RETURN,
+            live=_substrate("100", "108"),
+            observed_at=_EPOCH,
+            expected=_substrate("100", "120"),
+            expected_value=MetricValue.of(_TOTAL_RETURN, Decimal("0.20")),
+        )
 
 
 # --- The unassessable value type validates itself -----------------------------

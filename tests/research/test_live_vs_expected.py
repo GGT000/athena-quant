@@ -29,6 +29,8 @@ from athena.research.analytics import (
     EquityPoint,
     MetricId,
     MetricRegistry,
+    MetricValue,
+    RunSubstrate,
     TotalReturn,
 )
 from athena.research.experiment import (
@@ -47,7 +49,10 @@ from athena.research.knowledge import DeployedStrategyRecord, KnowledgeBase
 from athena.research.lifecycle import LifecycleStage, ResearchEngine
 from athena.research.live_surveillance import (
     DivergenceBuilder,
+    LedgerLiveSubstrateResolver,
     LiveVsExpectedSurveillance,
+    SkippedStrategy,
+    SkipReason,
     SurveillanceCycle,
     SurveillanceCycleReport,
     SurveillanceOutcome,
@@ -89,9 +94,15 @@ def _outputs(*values: str) -> RunOutputs:
 
 
 def _authorizing_run(outputs: RunOutputs) -> RunRecord:
+    return _authorizing_run_for(_HYP, _RUN, outputs)
+
+
+def _authorizing_run_for(
+    hypothesis_id: HypothesisId, run_id: RunId, outputs: RunOutputs
+) -> RunRecord:
     return RunRecord(
-        run_id=_RUN,
-        hypothesis_id=_HYP,
+        run_id=run_id,
+        hypothesis_id=hypothesis_id,
         data=DataProvenance(
             snapshot_id="snap/1",
             event_time_start=_EPOCH,
@@ -242,6 +253,44 @@ def test_the_producer_never_mutates_the_ledger() -> None:
     assert len(harness.ledger.all()) == before
 
 
+# --- The outcome's review-iff-assessable invariant is enforced ----------------
+
+
+def test_an_assessable_outcome_without_a_review_is_refused() -> None:
+    harness = _Harness(expected=_outputs("100", "120"))
+    healthy = harness.review(_declining_live("118"))
+    assert isinstance(healthy.assessment, DivergenceObservation)
+    # An assessable observation with no review is a contradiction and is rejected at construction.
+    with pytest.raises(ContractViolation):
+        SurveillanceOutcome(
+            strategy_id=_STRAT,
+            hypothesis_id=_HYP,
+            assessment=healthy.assessment,
+            review=None,
+        )
+
+
+def test_an_unassessable_outcome_carrying_a_review_is_refused() -> None:
+    harness = _Harness(expected=_outputs("100", "120"))
+    degraded = harness.review(_declining_live("112"))
+    assert degraded.review is not None
+    unassessable = UnassessableExpectation(
+        hypothesis_id=_HYP,
+        metric_id=_TOTAL_RETURN,
+        side="expected",
+        reason="no baseline",
+    )
+    # Pairing a real review with an unassessable expectation would conflate "healthy" with
+    # "unmeasurable" downstream; it is rejected at construction.
+    with pytest.raises(ContractViolation):
+        SurveillanceOutcome(
+            strategy_id=_STRAT,
+            hypothesis_id=_HYP,
+            assessment=unassessable,
+            review=degraded.review,
+        )
+
+
 # --- The automated cycle over the deployed book -------------------------------
 
 
@@ -291,6 +340,7 @@ class _MultiHarness:
                     authorizing_run_id=run_id,
                     stage="paper_trading",
                     deployed_at=_EPOCH,
+                    surveilled_metric=_TOTAL_RETURN,
                 )
             )
 
@@ -312,7 +362,7 @@ class _MultiHarness:
             knowledge=self.knowledge,
             producer=self.producer,
             resolve_live=resolve_live,  # type: ignore[arg-type]
-        ).run(metric_id=_TOTAL_RETURN, observed_at=_EPOCH)
+        ).run(observed_at=_EPOCH)
 
 
 def test_the_cycle_surveils_every_deployed_strategy_in_id_order() -> None:
@@ -329,7 +379,9 @@ def test_the_cycle_skips_strategies_without_live_data_honestly() -> None:
     live_for = {StrategyId("s-alpha"): _declining_live("118")}
     report = harness.cycle(lambda sid: live_for.get(sid))
     assert [o.strategy_id.value for o in report.outcomes] == ["s-alpha"]
-    assert report.skipped == (StrategyId("s-bravo"),)
+    assert report.skipped == (
+        SkippedStrategy(StrategyId("s-bravo"), SkipReason.NO_LIVE_DATA),
+    )
 
 
 def test_the_cycle_drives_the_actor_for_a_decayed_strategy() -> None:
@@ -342,3 +394,128 @@ def test_the_cycle_drives_the_actor_for_a_decayed_strategy() -> None:
     assert harness.engine.stage_of(HypothesisId("h-s-alpha")) is (
         LifecycleStage.WALK_FORWARD_VALIDATION
     )
+
+
+def test_the_cycle_skips_a_strategy_no_longer_at_a_live_stage() -> None:
+    # A strategy demoted out of the live band by an earlier pass must be skipped, not crash the
+    # actor (which refuses to review a non-live hypothesis). The skip is named, not silent.
+    harness = _MultiHarness(["s-alpha"])
+    harness.engine.demote(
+        HypothesisId("h-s-alpha"),
+        to_stage=LifecycleStage.WALK_FORWARD_VALIDATION,
+        reason="retired for the test",
+    )
+    report = harness.cycle(lambda _sid: _declining_live("112"))
+    assert report.outcomes == ()
+    assert report.skipped == (
+        SkippedStrategy(StrategyId("s-alpha"), SkipReason.NOT_LIVE_STAGE),
+    )
+
+
+def test_the_cycle_skips_a_deployment_that_declares_no_metric() -> None:
+    # A deployment with no surveilled_metric cannot be judged honestly -> a named skip, never a
+    # silent pass on an assumed book-wide metric.
+    harness = _MultiHarness([])
+    hid = HypothesisId("h-unmetriced")
+    run_id = RunId("run-unmetriced")
+    harness.registry.register(
+        HypothesisRecord(
+            hypothesis_id=hid,
+            statement="edge, metric not yet chosen",
+            origin=HypothesisOrigin.RESEARCHER,
+        )
+    )
+    harness.ledger.append(_authorizing_run_for(hid, run_id, _outputs("100", "120")))
+    harness.engine.stage_of(hid)
+    while harness.engine.stage_of(hid) is not LifecycleStage.PAPER_TRADING:
+        harness.engine.promote(hid)
+    harness.knowledge.record_deployment(
+        DeployedStrategyRecord(
+            strategy_id=StrategyId("s-unmetriced"),
+            hypothesis_id=hid,
+            authorizing_run_id=run_id,
+            stage="paper_trading",
+            deployed_at=_EPOCH,
+            surveilled_metric=None,
+        )
+    )
+    report = harness.cycle(lambda _sid: _declining_live("112"))
+    assert report.outcomes == ()
+    assert report.skipped == (
+        SkippedStrategy(StrategyId("s-unmetriced"), SkipReason.NO_SURVEILLED_METRIC),
+    )
+
+
+# --- The concrete ledger-backed resolver (operational-layer wiring) -----------
+
+
+def test_the_ledger_resolver_returns_a_recorded_live_runs_substrate() -> None:
+    ledger = ExperimentLedger()
+    run_id = RunId("live/s-alpha/2024-06")
+    ledger.append(
+        _authorizing_run_for(HypothesisId("h1"), run_id, _outputs("100", "110"))
+    )
+    resolver = LedgerLiveSubstrateResolver(
+        ledger, {StrategyId("s-alpha"): run_id}
+    )
+    substrate = resolver(StrategyId("s-alpha"))
+    assert substrate is not None
+    assert len(substrate.equity_curve()) == 2
+
+
+def test_the_ledger_resolver_returns_none_for_a_strategy_with_no_live_run() -> None:
+    resolver = LedgerLiveSubstrateResolver(ExperimentLedger(), {})
+    assert resolver(StrategyId("never-recorded")) is None
+
+
+def test_the_ledger_resolver_drives_the_cycle_end_to_end() -> None:
+    # The resolver, backed by a recorded live run, is a real LiveSubstrateResolver the cycle drives.
+    harness = _MultiHarness(["s-alpha"])
+    live_run = RunId("live/s-alpha")
+    harness.ledger.append(
+        _authorizing_run_for(HypothesisId("h-s-alpha"), live_run, _declining_live("112"))
+    )
+    resolver = LedgerLiveSubstrateResolver(
+        harness.ledger, {StrategyId("s-alpha"): live_run}
+    )
+    report = harness.cycle(resolver)
+    assert len(report.outcomes) == 1
+    assert report.outcomes[0].review is not None
+    assert report.outcomes[0].review.action is SurveillanceAction.DEMOTED
+
+
+# --- The expected value is computed once and cached (doc 11 s5) ----------------
+
+
+class _CountingBuilder(DivergenceBuilder):
+    """A builder that counts how many times the expected side is computed."""
+
+    def __init__(self, analytics: AnalyticsEngine) -> None:
+        super().__init__(analytics)
+        self.expected_calls = 0
+
+    def expected_metric_value(self, metric_id: MetricId, expected: RunSubstrate) -> MetricValue:
+        self.expected_calls += 1
+        return super().expected_metric_value(metric_id, expected)
+
+
+def test_the_expected_metric_is_computed_once_across_repeated_reviews() -> None:
+    harness = _Harness(expected=_outputs("100", "120"))
+    metric_registry = MetricRegistry()
+    metric_registry.register(TotalReturn())
+    builder = _CountingBuilder(AnalyticsEngine(metric_registry))
+    producer = LiveVsExpectedSurveillance(
+        knowledge=harness.knowledge,
+        ledger=harness.ledger,
+        builder=builder,
+        surveillance=harness.actor,
+    )
+    for _ in range(3):
+        producer.review_deployed(
+            strategy_id=_STRAT,
+            metric_id=_TOTAL_RETURN,
+            live=_declining_live("118"),
+            observed_at=_EPOCH,
+        )
+    # The immutable authorising run under a version-pinned metric is computed once, then reused.
+    assert builder.expected_calls == 1

@@ -128,6 +128,21 @@ def test_request_targets_the_daily_candle_endpoint_with_encoded_key() -> None:
     assert "/day/" in url
 
 
+def test_request_carries_the_bearer_access_token_not_a_masked_literal() -> None:
+    # Pins the real Authorization value against a regression to a stubbed/masked literal: the
+    # header must be "Bearer <token>", never the six-asterisk display mask. A masked literal would
+    # 401 on the first live call (the unit path never reaches the venue, so only this assertion
+    # catches it). Asserted by construction from the token, not a hardcoded string.
+    feed = _feed(_candles_response(_CANDLES))
+    feed.history_as_of(_ACME, datetime(2024, 3, 6, tzinfo=_IST))
+    client = feed._http
+    assert isinstance(client, _FakeHttpClient)
+    authorization = client.requests[0].headers["Authorization"]
+    assert authorization == "Bearer day-token"
+    assert authorization.startswith("Bearer ")
+    assert "day-token" in authorization
+
+
 def _feed_request_url(feed: UpstoxMarketData) -> str:
     client = feed._http  # the fake, for request inspection
     assert isinstance(client, _FakeHttpClient)

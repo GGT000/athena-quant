@@ -37,13 +37,14 @@ named here as a designed-for extension rather than approximated with an unspecif
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from athena.foundation.core.errors import ContractViolation
-from athena.foundation.core.identifiers import HypothesisId, StrategyId
-from athena.research.analytics import AnalyticsEngine, MetricId, RunSubstrate
+from athena.foundation.core.identifiers import HypothesisId, RunId, StrategyId
+from athena.research.analytics import AnalyticsEngine, MetricId, MetricValue, RunSubstrate
 from athena.research.experiment import ExperimentLedger
 from athena.research.knowledge import KnowledgeBase
 from athena.research.surveillance import (
@@ -97,16 +98,37 @@ class DivergenceBuilder:
     def __init__(self, analytics: AnalyticsEngine) -> None:
         self._analytics = analytics
 
+    def expected_metric_value(
+        self, metric_id: MetricId, expected: RunSubstrate
+    ) -> MetricValue:
+        """Compute the expected-side metric over a validated substrate (pure, cacheable).
+
+        Split out so a coordinator that surveils the *same* immutable authorising run repeatedly
+        can compute this once and reuse it (doc 11 §5: an immutable substrate under a version-pinned
+        metric yields one value), while the builder itself holds no cache and stays a pure function
+        of its inputs. It carries the producing :class:`~athena.research.analytics.MetricId` on the
+        returned value, so :meth:`build` can verify version parity when the value is passed back in.
+        """
+        return self._analytics.compute(metric_id, expected)
+
     def build(
         self,
         *,
         hypothesis_id: HypothesisId,
         metric_id: MetricId,
         live: RunSubstrate,
-        expected: RunSubstrate,
         observed_at: datetime,
+        expected: RunSubstrate | None = None,
+        expected_value: MetricValue | None = None,
     ) -> DivergenceAssessment:
-        """Compare ``live`` against the validated ``expected`` under ``metric_id``.
+        """Compare ``live`` against the validated expectation under ``metric_id``.
+
+        Provide the expectation exactly one of two ways: an ``expected`` substrate (the builder
+        computes the metric over it) or a precomputed ``expected_value`` (from
+        :meth:`expected_metric_value`, for a caller that caches it). Supplying both or neither is a
+        misuse. A precomputed value must carry ``metric_id`` --- the structural parity guarantee is
+        preserved even on the cached path, so the two operands can never be different metric
+        versions (doc 11 §5).
 
         Returns a :class:`~athena.research.surveillance.DivergenceObservation` when the metric is
         available on both sides, or an :class:`UnassessableExpectation` naming the side that could
@@ -115,7 +137,18 @@ class DivergenceBuilder:
         marked-to-market observations --- ``len(live.equity_curve())`` --- so the persistence the
         detector weighs is the real count of live data points, not an assumption.
         """
-        expected_value = self._analytics.compute(metric_id, expected)
+        if (expected is None) == (expected_value is None):
+            raise ContractViolation(
+                "build requires exactly one of 'expected' substrate or 'expected_value'"
+            )
+        if expected_value is None:
+            assert expected is not None  # narrowed by the exactly-one guard above
+            expected_value = self._analytics.compute(metric_id, expected)
+        elif expected_value.metric_id != metric_id:
+            raise ContractViolation(
+                f"precomputed expected_value carries {expected_value.metric_id}, "
+                f"not the requested {metric_id}"
+            )
         if not expected_value.is_available:
             return UnassessableExpectation(
                 hypothesis_id=hypothesis_id,
@@ -165,6 +198,21 @@ class SurveillanceOutcome:
     assessment: DivergenceAssessment
     review: DecayReview | None
 
+    def __post_init__(self) -> None:
+        # The "honesty made a type" discipline applied to the output: review presence and
+        # assessability are two names for one fact, enforced at construction so a future refactor
+        # cannot make ``review is None`` mean anything other than "could not measure". An
+        # assessable observation always carries the actor's review; an unassessable one never does.
+        assessable = isinstance(self.assessment, DivergenceObservation)
+        if assessable and self.review is None:
+            raise ContractViolation(
+                "an assessable outcome must carry the decay review it produced"
+            )
+        if not assessable and self.review is not None:
+            raise ContractViolation(
+                "an unassessable outcome must not carry a review (nothing was measured to review)"
+            )
+
     @property
     def is_assessable(self) -> bool:
         return isinstance(self.assessment, DivergenceObservation)
@@ -200,6 +248,25 @@ class LiveVsExpectedSurveillance:
         self._ledger = ledger
         self._builder = builder
         self._surveillance = surveillance
+        # The expected side is an immutable authorising run measured under a version-pinned metric,
+        # so its value is constant across passes (doc 11 §5). This loop runs continuously and grows,
+        # so the expected metric is computed once per (run, metric) and reused; the cache lives
+        # here, in the coordinator, never in the pure builder.
+        self._expected_cache: dict[tuple[RunId, MetricId], MetricValue] = {}
+
+    def is_live(self, strategy_id: StrategyId) -> bool:
+        """Whether a deployed strategy is currently at a live stage (doc 08 §8).
+
+        The authority is the Research Engine's *current* stage, not the deployment record's static
+        ``stage`` snapshot (which goes stale the moment a prior surveillance pass demotes the
+        strategy). A strategy demoted out of the live band by an earlier pass is no longer under
+        surveillance; the automated cycle consults this to skip it rather than crash the actor,
+        which refuses to review a non-live hypothesis. A strategy with no deployment is not live.
+        """
+        deployment = self._knowledge.deployment_of(strategy_id)
+        if deployment is None:
+            return False
+        return self._surveillance.is_under_surveillance(deployment.hypothesis_id)
 
     def review_deployed(
         self,
@@ -225,13 +292,19 @@ class LiveVsExpectedSurveillance:
                 f"{strategy_id} has no deployment record; only deployed strategies are "
                 "under live-vs-expected surveillance"
             )
-        expected = self._ledger.get(deployment.authorizing_run_id).outputs
+        run_id = deployment.authorizing_run_id
+        cache_key = (run_id, metric_id)
+        expected_value = self._expected_cache.get(cache_key)
+        if expected_value is None:
+            expected = self._ledger.get(run_id).outputs
+            expected_value = self._builder.expected_metric_value(metric_id, expected)
+            self._expected_cache[cache_key] = expected_value
         assessment = self._builder.build(
             hypothesis_id=deployment.hypothesis_id,
             metric_id=metric_id,
             live=live,
-            expected=expected,
             observed_at=observed_at,
+            expected_value=expected_value,
         )
         review = (
             self._surveillance.review(assessment)
@@ -253,18 +326,66 @@ class LiveVsExpectedSurveillance:
 LiveSubstrateResolver = Callable[[StrategyId], RunSubstrate | None]
 
 
+class LedgerLiveSubstrateResolver:
+    """A concrete :data:`LiveSubstrateResolver` backed by recorded live runs in the ledger.
+
+    The operational-layer wiring the cycle needs: each live session, once recorded by
+    :class:`~athena.research.live_recording.LiveRunRecorder`, is a :class:`~athena.research.
+    experiment.RunRecord` in the ledger. This resolver holds the mapping from a deployed strategy
+    to the :class:`~athena.foundation.core.identifiers.RunId` of its *current* live run and returns
+    that run's outputs as the live substrate. A strategy absent from the map --- one with no
+    recorded live run yet --- resolves to ``None``, the cycle's honest "not yet surveilled" skip.
+
+    The map is the operational registry the app maintains (updated whenever a fresh live run is
+    recorded for a strategy); keeping it here rather than inside the cycle preserves the cycle's
+    purity and lets the wiring be swapped without touching the surveillance logic.
+    """
+
+    def __init__(
+        self, ledger: ExperimentLedger, live_runs: Mapping[StrategyId, RunId]
+    ) -> None:
+        self._ledger = ledger
+        self._live_runs = dict(live_runs)
+
+    def __call__(self, strategy_id: StrategyId) -> RunSubstrate | None:
+        run_id = self._live_runs.get(strategy_id)
+        if run_id is None:
+            return None
+        return self._ledger.get(run_id).outputs
+
+
+class SkipReason(StrEnum):
+    """Why a deployed strategy was not surveilled this pass --- named, never silent (doc 11 §7)."""
+
+    #: The resolver returned no live substrate: no recorded live run for the strategy yet.
+    NO_LIVE_DATA = "no_live_data"
+    #: The deployment declares no ``surveilled_metric`` --- no honest metric to judge it by.
+    NO_SURVEILLED_METRIC = "no_surveilled_metric"
+    #: The strategy is no longer at a live stage (demoted/retired by an earlier pass); off the loop.
+    NOT_LIVE_STAGE = "not_live_stage"
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedStrategy:
+    """A deployed strategy the cycle did not surveil, with the explicit reason it was skipped."""
+
+    strategy_id: StrategyId
+    reason: SkipReason
+
+
 @dataclass(frozen=True, slots=True)
 class SurveillanceCycleReport:
     """The result of one automated surveillance pass over the deployed book (doc 01 §4.19).
 
     ``outcomes`` are the per-strategy :class:`SurveillanceOutcome`\\ s in deterministic strategy-id
-    order; ``skipped`` names the deployed strategies for which no live substrate was available yet
-    (a resolver ``None``). Skips are reported, not hidden: a strategy with no live data is
-    explicitly "not yet surveilled", never silently treated as healthy.
+    order; ``skipped`` names the deployed strategies that were *not* surveilled and the
+    :class:`SkipReason` for each. Skips are reported, not hidden: no live data, no declared metric,
+    and no-longer-live are three distinct, surfaced states --- none of them is ever silently treated
+    as a clean bill of health.
     """
 
     outcomes: Sequence[SurveillanceOutcome]
-    skipped: Sequence[StrategyId]
+    skipped: Sequence[SkippedStrategy]
 
 
 class SurveillanceCycle:
@@ -272,11 +393,14 @@ class SurveillanceCycle:
 
     The automated, mechanical part of the research loop: it iterates
     :meth:`~athena.research.knowledge.KnowledgeBase.deployments` in deterministic strategy-id
-    order, obtains each strategy's live substrate through an injected :data:`LiveSubstrateResolver`
-    (a ``None`` result is an honest skip), and runs the :class:`LiveVsExpectedSurveillance`
-    producer for the rest. The *cadence* that invokes a cycle stays a wiring concern above this
-    class --- exactly as the session runner owns cadence above a single live tick (doc 01 §4.13
-    discipline) --- so the cycle itself is a pure, deterministic, wall-clock-free pass.
+    order and, for each strategy still at a live stage that has both a declared surveillance metric
+    and resolvable live data, runs the :class:`LiveVsExpectedSurveillance` producer. Each strategy
+    is judged on *its own* validated metric (``DeployedStrategyRecord.surveilled_metric``), never a
+    single book-wide metric one strategy may never have been validated on --- the same
+    version-parity honesty the builder enforces, carried up to the batch pass. The *cadence* that
+    invokes a cycle stays a wiring concern above this class --- exactly as the session runner owns
+    cadence above a single live tick (doc 01 §4.13 discipline) --- so the cycle itself is a pure,
+    deterministic, wall-clock-free pass.
     """
 
     def __init__(
@@ -290,30 +414,39 @@ class SurveillanceCycle:
         self._producer = producer
         self._resolve_live = resolve_live
 
-    def run(
-        self, *, metric_id: MetricId, observed_at: datetime
-    ) -> SurveillanceCycleReport:
-        """Surveil every deployed strategy under ``metric_id`` as of ``observed_at``.
+    def run(self, *, observed_at: datetime) -> SurveillanceCycleReport:
+        """Surveil every currently-live deployed strategy as of ``observed_at``.
 
-        A single metric is surveilled across the deployed book in v1; per-strategy metric
-        selection (a strategy validated on a different headline metric) is a designed-for
-        extension. Iteration is sorted by strategy id so the report --- and any demotions it
-        triggers through the actor --- is reproducible regardless of deployment insertion order.
+        Each strategy is surveilled under its own ``surveilled_metric``; there is no book-wide
+        metric parameter, so a strategy is never judged on a metric it was not validated on. A
+        deployment is skipped --- with a named :class:`SkipReason` --- when it is no longer at a
+        live stage, declares no metric, or has no resolvable live data. Iteration is sorted by
+        strategy id so the report --- and any demotions it triggers through the actor --- is
+        reproducible regardless of deployment insertion order.
         """
         outcomes: list[SurveillanceOutcome] = []
-        skipped: list[StrategyId] = []
+        skipped: list[SkippedStrategy] = []
         deployments = sorted(
             self._knowledge.deployments(), key=lambda record: record.strategy_id.value
         )
         for deployment in deployments:
-            live = self._resolve_live(deployment.strategy_id)
+            strategy_id = deployment.strategy_id
+            if not self._producer.is_live(strategy_id):
+                skipped.append(SkippedStrategy(strategy_id, SkipReason.NOT_LIVE_STAGE))
+                continue
+            if deployment.surveilled_metric is None:
+                skipped.append(
+                    SkippedStrategy(strategy_id, SkipReason.NO_SURVEILLED_METRIC)
+                )
+                continue
+            live = self._resolve_live(strategy_id)
             if live is None:
-                skipped.append(deployment.strategy_id)
+                skipped.append(SkippedStrategy(strategy_id, SkipReason.NO_LIVE_DATA))
                 continue
             outcomes.append(
                 self._producer.review_deployed(
-                    strategy_id=deployment.strategy_id,
-                    metric_id=metric_id,
+                    strategy_id=strategy_id,
+                    metric_id=deployment.surveilled_metric,
                     live=live,
                     observed_at=observed_at,
                 )

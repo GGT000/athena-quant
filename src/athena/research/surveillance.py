@@ -258,6 +258,17 @@ class DecaySurveillance:
         self._severe_stage = severe_research_stage
         self._deposit_seq = 0
 
+    def is_under_surveillance(self, hypothesis_id: HypothesisId) -> bool:
+        """Whether a hypothesis is currently at a live stage and thus subject to :meth:`review`.
+
+        The read-only predicate behind the live-vs-expected cycle's skip decision: it lets a
+        caller ask "would reviewing this crash?" without catching the :class:`ContractViolation`
+        that :meth:`review` raises for a non-live hypothesis. The authority is the engine's current
+        stage, so a strategy demoted out of the live band by an earlier pass reads as no longer
+        under surveillance.
+        """
+        return is_live_stage(self._engine.stage_of(hypothesis_id))
+
     def review(self, observation: DivergenceObservation) -> DecayReview:
         """Assess one observation and act on confirmed decay (doc 08 §8)."""
         current = self._engine.stage_of(observation.hypothesis_id)  # also gates on registration

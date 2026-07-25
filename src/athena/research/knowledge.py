@@ -34,6 +34,7 @@ from enum import StrEnum
 
 from athena.foundation.core.errors import ContractViolation
 from athena.foundation.core.identifiers import HypothesisId, RunId, StrategyId, Symbol
+from athena.research.analytics import MetricId
 from athena.research.experiment import (
     ExperimentLedger,
     HypothesisRecord,
@@ -152,13 +153,22 @@ class FailureRecord:
 
 @dataclass(frozen=True, slots=True)
 class DeployedStrategyRecord:
-    """What reached paper/live and which validated artifact authorised it (doc 07 §7.2)."""
+    """What reached paper/live and which validated artifact authorised it (doc 07 §7.2).
+
+    ``surveilled_metric`` names the headline :class:`~athena.research.analytics.MetricId` the
+    strategy was validated on --- the metric Live-vs-Expected Surveillance (doc 01 §4.19) must judge
+    it by, so a strategy is never surveilled on a metric it was never validated against. It is
+    optional because not every deployment record exists to be surveilled (a record may predate
+    metric selection); a deployment without one is honestly *unmetriced* and skipped by the
+    automated cycle rather than judged on an assumed metric.
+    """
 
     strategy_id: StrategyId
     hypothesis_id: HypothesisId
     authorizing_run_id: RunId
     stage: str
     deployed_at: datetime
+    surveilled_metric: MetricId | None = None
 
     def __post_init__(self) -> None:
         _require_non_empty(self.stage, "deployment stage")
